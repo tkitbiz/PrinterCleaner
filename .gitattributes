@@ -1,3 +1,8 @@
 # 셸 스크립트와 git 훅은 LF여야 실행된다
 *.sh text eol=lf
 .githooks/* text eol=lf
+
+# Go 소스는 LF여야 gofmt 검사를 통과한다
+*.go text eol=lf
+go.mod text eol=lf
+go.sum text eol=lf
