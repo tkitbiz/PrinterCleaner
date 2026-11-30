@@ -11,4 +11,21 @@ fi
 
 # ── 프로젝트 검사 ── 빠른 검사(린트·타입·단위 테스트)를 아래에 더한다. 실패하면 exit 1.
 
+# Go 파일이 바뀐 커밋만 검사한다(문서만 고친 커밋은 바로 통과).
+if git diff --cached --name-only --diff-filter=d | grep -qE '\.go$|(^|/)go\.(mod|sum)$'; then
+  if ! command -v go >/dev/null 2>&1; then
+    echo "Go가 필요합니다: https://go.dev/dl/" >&2
+    exit 1
+  fi
+  unformatted=$(git diff --cached --name-only --diff-filter=d -- '*.go' | xargs -r gofmt -l)
+  if [ -n "$unformatted" ]; then
+    echo "gofmt로 정리되지 않은 파일:" >&2
+    echo "$unformatted" | sed 's/^/  /' >&2
+    echo "고치려면: gofmt -w <파일>" >&2
+    exit 1
+  fi
+  go vet ./... || exit 1
+  go test ./... || exit 1
+fi
+
 exit 0
