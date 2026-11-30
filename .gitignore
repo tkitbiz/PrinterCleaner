@@ -1,0 +1,16 @@
+# 비공개 — Claude 규칙·기획·결정 기록 (.private/는 자체 git → 비공개 <이름>-private)
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+.private/
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# 로그·환경
+*.log
+.env
+.env.*
+!.env.example

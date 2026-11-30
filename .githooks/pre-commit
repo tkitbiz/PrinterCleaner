@@ -1,0 +1,14 @@
+#!/bin/sh
+# 비공개 파일이 공개 저장소에 커밋되지 않게 막는다.
+# .gitignore에도 들어 있지만 git add -f 로는 넘어갈 수 있어서 여기서 한 번 더 막는다.
+blocked=$(git diff --cached --name-only --diff-filter=d | grep -iE '(^|/)CLAUDE(\.local)?\.md$|(^|/)\.(private|claude)/' || true)
+if [ -n "$blocked" ]; then
+  echo "비공개 파일은 커밋할 수 없습니다:" >&2
+  echo "$blocked" | sed 's/^/  /' >&2
+  echo "빼려면: git restore --staged <파일>" >&2
+  exit 1
+fi
+
+# ── 프로젝트 검사 ── 빠른 검사(린트·타입·단위 테스트)를 아래에 더한다. 실패하면 exit 1.
+
+exit 0
