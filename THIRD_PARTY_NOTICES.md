@@ -109,7 +109,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ## fyne.io/systray (v1.12.2)
 
 https://github.com/fyne-io/systray — Apache-2.0
-PrinterCleaner uses a modified copy in `third_party/fyne-systray`: one structure field in `systray_windows.go` was changed so that Windows shows balloon notifications. See `third_party/README.md`.
 
 ```
                                  Apache License
