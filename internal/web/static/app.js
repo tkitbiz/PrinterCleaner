@@ -808,7 +808,7 @@ function bind() {
 
 // ── 실행 기록 ──
 
-let historyData = { entries: [], lastSent: {} };
+let historyData = { entries: [], lastSent: {}, failing: {} };
 
 async function loadHistory() {
   try {
@@ -855,9 +855,14 @@ function renderHistory() {
   for (const li of $$("#printers > li")) renderLastSent(li);
 }
 
+// renderLastSent는 카드의 마지막으로 보낸 때와, 잇달아 실패 중이면 그 경고(성공할 때까지 남는다)를 보인다.
 function renderLastSent(li) {
   const at = historyData.lastSent[li.dataset.id];
   $("[data-last-sent]", li).textContent = at ? t("Last sent to the printer: %s", [fmtTime(at)]) : t("Not printed yet.");
+  const f = (historyData.failing || {})[li.dataset.id];
+  const warn = $("[data-failing]", li);
+  warn.hidden = !f;
+  warn.textContent = f ? t("Could not print %d times in a row. Last try: %s — %s", [f.streak, fmtTime(f.at), resultText(f)]) : "";
 }
 
 async function ping() {

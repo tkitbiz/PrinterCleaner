@@ -51,6 +51,8 @@ type Options struct {
 	History func(limit int) ([]history.Entry, error)
 	// LastSent는 프린터 ID별 마지막으로 보낸 때다.
 	LastSent func() map[string]time.Time
+	// Failing은 연속 실패로 경고 중인 프린터(ID별)다.
+	Failing func() map[string]Failing
 	// OnSaved는 설정을 저장한 뒤 불린다(상주 프로그램이 바로 다시 읽게).
 	OnSaved func()
 	// PendingLoad는 서버를 띄우기 전에 다른 쪽(상주 프로그램)이 읽으면서 생긴 일이다.

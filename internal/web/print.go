@@ -134,7 +134,15 @@ func (s *Server) handlePreferences(w http.ResponseWriter, r *http.Request) {
 // historyLimit은 화면에 보일 최근 기록 수다.
 const historyLimit = 30
 
-// handleHistory는 최근 실행 기록(새것부터)과 프린터별 마지막으로 보낸 때다.
+// Failing은 알림 기준만큼 잇달아 인쇄하지 못한 프린터의 상태다. 성공할 때까지 카드에 경고로 보인다.
+type Failing struct {
+	Streak int       `json:"streak"`
+	At     time.Time `json:"at"`
+	Result string    `json:"result"`
+	Detail string    `json:"detail,omitempty"`
+}
+
+// handleHistory는 최근 실행 기록(새것부터), 프린터별 마지막으로 보낸 때, 연속 실패 경고다.
 func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 	entries := []history.Entry{}
 	if s.opt.History != nil {
@@ -146,5 +154,9 @@ func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 	if s.opt.LastSent != nil {
 		last = s.opt.LastSent()
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"entries": entries, "lastSent": last})
+	failing := map[string]Failing{}
+	if s.opt.Failing != nil {
+		failing = s.opt.Failing()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"entries": entries, "lastSent": last, "failing": failing})
 }

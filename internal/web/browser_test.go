@@ -619,6 +619,9 @@ func TestBrowserPrintNow(t *testing.T) {
 	if p.truth(disabled) {
 		t.Fatal("설치된 프린터인데 인쇄 단추가 꺼져 있음")
 	}
+	if !p.truth(`document.querySelector("#printers li [data-failing]").hidden`) {
+		t.Error("실패한 적 없는 프린터에 연속 실패 경고가 보임")
+	}
 	p.click("#printers li .print-now")
 	p.waitJS(status + `.includes("꺼져 있거나")`)
 	// 전원을 끈 WSD 프린터는 "오프라인"이 아니라 작업 오류로만 보인다. 그때도 꺼져 있을 수 있다고 알려야 한다.
@@ -720,6 +723,9 @@ func TestBrowserHistory(t *testing.T) {
 			}, nil
 		},
 		LastSent: func() map[string]time.Time { return map[string]time.Time{"p1": sent} },
+		Failing: func() map[string]Failing {
+			return map[string]Failing{"p1": {Streak: 2, At: failed, Result: "timedOut", Detail: "error"}}
+		},
 	})
 	pg.waitJS(`document.querySelectorAll("#historyTable tbody tr").length === 2`)
 	first := pg.str(`document.querySelector("#historyTable tbody tr").textContent`)
@@ -732,6 +738,11 @@ func TestBrowserHistory(t *testing.T) {
 	}
 	if s := pg.str(`document.querySelector("#printers li [data-last-sent]").textContent`); !strings.Contains(s, "마지막으로 프린터에 보낸 때") {
 		t.Errorf("마지막으로 보낸 때: %q", s)
+	}
+	// T-023 시나리오 6: 연속 실패 중인 프린터 카드에 횟수와 마지막 실패 이유를 보인다
+	warn := `document.querySelector("#printers li [data-failing]")`
+	if s := pg.str(warn + `.textContent`); pg.truth(warn+`.hidden`) || !strings.Contains(s, "2번 연속 인쇄하지 못했습니다") || !strings.Contains(s, "너무 오래") {
+		t.Errorf("연속 실패 경고: %q", s)
 	}
 	pg.shot("history")
 }

@@ -252,11 +252,15 @@ func TestHistoryEndpoint(t *testing.T) {
 			return []history.Entry{{Time: when, PrinterID: "p1", Printer: "거실", Trigger: "scheduled", Result: "sent", Round: 3}}, nil
 		},
 		LastSent: func() map[string]time.Time { return map[string]time.Time{"p1": when} },
+		Failing: func() map[string]Failing {
+			return map[string]Failing{"p2": {Streak: 2, At: when, Result: "timedOut", Detail: "error"}}
+		},
 	})
 	c := login(t, s)
 	var got struct {
 		Entries  []history.Entry
 		LastSent map[string]time.Time
+		Failing  map[string]Failing
 	}
 	if err := json.Unmarshal(c.do("GET", "/api/history", nil, nil).Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
@@ -264,10 +268,13 @@ func TestHistoryEndpoint(t *testing.T) {
 	if len(got.Entries) != 1 || got.Entries[0].Round != 3 || !got.LastSent["p1"].Equal(when) {
 		t.Errorf("기록: %+v", got)
 	}
+	if f := got.Failing["p2"]; len(got.Failing) != 1 || f.Streak != 2 || f.Result != "timedOut" || f.Detail != "error" || !f.At.Equal(when) {
+		t.Errorf("연속 실패 경고: %+v", got.Failing)
+	}
 
 	bare := newTestServer(t, testDir(t), Options{})
 	bc := login(t, bare)
-	if body := bc.do("GET", "/api/history", nil, nil).Body.String(); !strings.Contains(body, `"entries":[]`) || !strings.Contains(body, `"lastSent":{}`) {
+	if body := bc.do("GET", "/api/history", nil, nil).Body.String(); !strings.Contains(body, `"entries":[]`) || !strings.Contains(body, `"lastSent":{}`) || !strings.Contains(body, `"failing":{}`) {
 		t.Errorf("상주 프로그램이 없을 때: %s", body)
 	}
 }

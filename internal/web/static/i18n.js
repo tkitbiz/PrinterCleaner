@@ -126,6 +126,7 @@ window.I18N = {
     "Cancelled": "취소됨",
     "Cancelled: waited too long in the print queue": "취소: 인쇄 대기열에서 너무 오래 기다림",
     "Last sent to the printer: %s": "마지막으로 프린터에 보낸 때: %s",
+    "Could not print %d times in a row. Last try: %s — %s": "%d번 연속 인쇄하지 못했습니다. 마지막 시도: %s — %s",
     "Not printed yet.": "아직 인쇄하지 않았습니다.",
     "Language": "언어",
     "System language": "시스템 언어",

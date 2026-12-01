@@ -508,6 +508,74 @@ func TestHistoryAndFailureAlert(t *testing.T) {
 	}
 }
 
+// T-023 시나리오 1·2·3·4·8: 연속 실패가 기준(2번)에 이르면 성공할 때까지 경고가 남는다(다시 켜도). 1번 실패로는
+// 경고하지 않고, 알림은 한 번뿐이다. 설정 화면에는 마지막 실패 이유가 간다.
+func TestFailingWarning(t *testing.T) {
+	h := newHarness(t, func(c *config.Config) { c.General.Language = "ko" })
+	h.check() // 9:00 처음 봄
+	h.result = printer.StatusTimedOut
+	h.set(at(10, 0))
+	h.check()
+	if f := h.app.Status().Failing; len(f) != 0 {
+		t.Fatalf("1번 실패에 경고: %+v", f)
+	}
+	for _, hh := range []int{11, 12} {
+		h.set(at(hh, 0))
+		h.check()
+	}
+	f := h.app.Status().Failing
+	if len(f) != 1 || f[0].ID != "p1" || f[0].Name != "거실" || f[0].Streak != 3 || f[0].Result != "timedOut" || !f[0].At.Equal(at(12, 0)) {
+		t.Fatalf("경고: %+v", f)
+	}
+	if len(h.notices) != 1 {
+		t.Errorf("알림은 한 번: %q", h.notices)
+	}
+	if w := h.app.FailingByID()["p1"]; w.Streak != 3 || w.Result != "timedOut" || !w.At.Equal(at(12, 0)) {
+		t.Errorf("설정 화면 경고: %+v", w)
+	}
+	again, err := New(h.app.opt) // 프로그램을 다시 켜도
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := again.Status().Failing; len(f) != 1 || f[0].Streak != 3 {
+		t.Errorf("다시 켠 뒤 경고: %+v", f)
+	}
+	h.result = printer.StatusSent
+	h.set(time.Date(2026, 12, 2, 10, 0, 0, 0, kst))
+	h.check()
+	if f := h.app.Status().Failing; len(f) != 0 || len(h.app.FailingByID()) != 0 {
+		t.Errorf("성공했는데 경고가 남음: %+v", f)
+	}
+}
+
+// T-023 시나리오 5·7: 여러 대는 설정 순서로 보이고, 설정에서 지운 프린터나 기준에 못 미친 프린터는 경고하지 않는다.
+func TestFailingPrinters(t *testing.T) {
+	cfg := config.Default()
+	for _, id := range []string{"b", "a", "c"} {
+		p := config.NewPrinter()
+		p.ID, p.Name = id, "프린터 "+id
+		cfg.Printers = append(cfg.Printers, p)
+	}
+	st := schedule.State{Printers: map[string]schedule.PrinterState{
+		"a":    {Streak: 2, FailResult: "failed"},
+		"b":    {Streak: 5},
+		"c":    {Streak: 1},
+		"gone": {Streak: 9},
+	}}
+	got := failingPrinters(cfg, st)
+	if len(got) != 2 || got[0].ID != "b" || got[1].ID != "a" || got[1].Name != "프린터 a" || got[1].Result != "failed" {
+		t.Errorf("기준 2: %+v", got)
+	}
+	cfg.Notify.FailureThreshold = 3 // 기준을 올리면 그에 맞게
+	if got := failingPrinters(cfg, st); len(got) != 1 || got[0].ID != "b" {
+		t.Errorf("기준 3: %+v", got)
+	}
+	cfg.Printers = cfg.Printers[1:] // b를 지우면
+	if got := failingPrinters(cfg, st); len(got) != 0 {
+		t.Errorf("지운 프린터 경고: %+v", got)
+	}
+}
+
 // ⑥ 시나리오 1: 기록은 설정한 개수만 남는다. 지금 인쇄는 "manual"로 남는다.
 func TestHistoryKeep(t *testing.T) {
 	h := newHarness(t, func(c *config.Config) { c.History.Keep = 10 })

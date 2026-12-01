@@ -46,6 +46,29 @@ type Status struct {
 	Why       schedule.Why // 가장 이른 프린터의 이유
 	Next      time.Time    // 가장 이른 다음 인쇄
 	PausedTo  string       // 일시 중지 날짜(YYYY-MM-DD)
+	Failing   []Failing    // 연속 실패로 경고 중인 프린터(설정 순서)
+}
+
+// Failing은 알림 기준만큼 잇달아 인쇄하지 못한 프린터다. 성공할 때까지 트레이와 설정 화면에 경고를 둔다
+// (트레이 풍선은 잠깐 떴다 사라지고 알림 센터에 남지 않아서).
+type Failing struct {
+	ID, Name string
+	Streak   int
+	At       time.Time // 마지막 실패
+	Result   string    // 마지막 실패의 결과(printer.Status)
+	Detail   string
+}
+
+// failingPrinters는 설정에 있는 프린터 중 경고할 것을 설정 순서로 고른다. 지운 프린터의 기록은 보지 않는다.
+func failingPrinters(cfg config.Config, st schedule.State) []Failing {
+	var out []Failing
+	for _, p := range cfg.Printers {
+		ps := st.Printers[p.ID]
+		if ps.Failing(cfg.Notify.FailureThreshold) {
+			out = append(out, Failing{ID: p.ID, Name: displayName(p), Streak: ps.Streak, At: ps.LastFailure, Result: ps.FailResult, Detail: ps.FailDetail})
+		}
+	}
+	return out
 }
 
 // App은 상주 프로그램 하나다.
@@ -126,8 +149,10 @@ func (a *App) notify() {
 // Status는 트레이가 보일 상태다.
 func (a *App) Status() Status {
 	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.status
+	s, cfg := a.status, a.cfg
+	a.mu.Unlock()
+	s.Failing = failingPrinters(cfg, a.states.Load()) // 설정을 바꾸거나(기준·프린터 삭제) 인쇄가 끝나면 바로 맞게
+	return s
 }
 
 // Run은 ctx가 끝날 때까지 Tick마다 판단해 인쇄한다. 시작할 때 이전에 남은 작업을 지운다.
@@ -278,7 +303,7 @@ func (a *App) record(ctx context.Context, p config.Printer, trigger string, roun
 		if res.Status == printer.StatusSent {
 			ps.RecordSuccess(now)
 		} else {
-			ps.RecordFailure(now)
+			ps.RecordFailure(now, string(res.Status), res.Detail)
 			if ps.NeedsAlert(threshold) {
 				ps.Alerted, alert, streak = true, true, ps.Streak
 			}
@@ -291,6 +316,7 @@ func (a *App) record(ctx context.Context, p config.Printer, trigger string, roun
 		title, msg := alertText(a.language(), displayName(p), streak)
 		a.opt.Notify(title, msg)
 	}
+	a.notify() // 트레이 경고를 바로 바꾼다
 }
 
 func displayName(p config.Printer) string {
@@ -324,6 +350,15 @@ func (a *App) printFromSettings(ctx context.Context, req printer.Request) printe
 func (a *App) History(limit int) ([]history.Entry, error) {
 	entries, _, err := a.log.Read(limit)
 	return entries, err
+}
+
+// FailingByID는 경고 중인 프린터의 연속 실패와 마지막 이유다(설정 화면 카드).
+func (a *App) FailingByID() map[string]web.Failing {
+	out := map[string]web.Failing{}
+	for _, f := range a.Status().Failing {
+		out[f.ID] = web.Failing{Streak: f.Streak, At: f.At, Result: f.Result, Detail: f.Detail}
+	}
+	return out
 }
 
 // LastSent는 프린터별 마지막으로 보낸 때다(설정 화면).
@@ -425,6 +460,7 @@ func (a *App) SettingsURL(ctx context.Context) (string, error) {
 			NextRound:       a.NextRound,
 			History:         a.History,
 			LastSent:        a.LastSent,
+			Failing:         a.FailingByID,
 			OnSaved:         func() { a.reloadIfChanged(); a.notify() },
 			PendingLoad:     pending,
 		})
