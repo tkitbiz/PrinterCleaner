@@ -346,7 +346,6 @@ func TestBrowserPrinters(t *testing.T) {
 	p.click("#printers li button.remove")
 	p.waitJS(`document.querySelector("#confirmRemove").open`)
 	p.click(`#confirmRemove [data-close="remove"]`)
-	p.waitJS(`document.querySelectorAll("#printers li").length === 0`) // 창의 close 알림은 한 박자 늦게 온다
 	p.waitSaved()
 	if len(p.file().Printers) != 0 || !p.truth(`document.activeElement === document.querySelector("#addPrinter")`) {
 		t.Errorf("삭제 뒤: 파일 %d대, 포커스 %s", len(p.file().Printers), p.str(`document.activeElement.id`))

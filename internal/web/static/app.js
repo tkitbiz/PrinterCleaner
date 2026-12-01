@@ -606,18 +606,21 @@ function bind() {
     $("#pausedUntil").value = "";
     changed(0);
   });
+  // 지우기는 단추를 누른 그 자리에서 한다. 창의 close 알림은 한 박자 늦게 와서,
+  // Esc로 닫자마자 다시 연 창의 대상을 지워 버릴 수 있다.
   const dlg = $("#confirmRemove");
-  for (const b of $$("[data-close]", dlg)) b.addEventListener("click", () => dlg.close(b.dataset.close));
-  dlg.addEventListener("close", () => {
-    if (dlg.returnValue === "remove" && removing) {
-      removing.remove();
+  for (const b of $$("[data-close]", dlg)) {
+    b.addEventListener("click", () => {
+      const li = b.dataset.close === "remove" ? removing : null;
+      removing = null;
+      dlg.close();
+      if (!li) return;
+      li.remove();
       $("#noPrinters").hidden = $$("#printers > li").length > 0;
       $("#addPrinter").focus();
       changed(0);
-    }
-    removing = null;
-    dlg.returnValue = "";
-  });
+    });
+  }
   addEventListener("pagehide", flush);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") flush();
