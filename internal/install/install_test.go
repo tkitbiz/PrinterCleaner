@@ -31,7 +31,7 @@ func TestOffers(t *testing.T) {
 
 // 창 문구마다 한국어가 있고, 채워 넣는 자리(%s·%v) 수가 같다.
 func TestTextsTranslated(t *testing.T) {
-	for _, en := range []string{msgAskInstall, msgInstallFailed, msgStartFailed, msgAskRemove, msgNotClosed, msgRemoved, msgRemovePartly} {
+	for _, en := range []string{msgAskInstall, msgInstallFailed, msgStartFailed, msgAskRemove, msgNotClosed, msgRemoved, msgRemovePartly, msgAskUpdate, msgNewerInstalled} {
 		ko, ok := texts[en]
 		if !ok {
 			t.Errorf("번역 없음: %q", en)
@@ -48,5 +48,26 @@ func TestTextsTranslated(t *testing.T) {
 	o.Lang = "en"
 	if got := o.text(msgAskInstall, `C:\x`); !strings.HasPrefix(got, "Install PrinterCleaner") {
 		t.Errorf("영어: %q", got)
+	}
+}
+
+// 시나리오 13: 시험판 < 다음 시험판 < 정식판 < 다음 판. 읽을 수 없는 버전은 가장 앞이다.
+func TestCompareVersions(t *testing.T) {
+	order := []string{"", "0.0.1", "0.1.0-preview.1", "0.1.0-preview.2", "0.1.0-preview.10", "0.1.0", "0.1.1", "0.2.0", "0.10.0", "1.0.0"}
+	for i := range order {
+		for j := range order {
+			want := 0
+			if i < j {
+				want = -1
+			} else if i > j {
+				want = 1
+			}
+			if got := compareVersions(order[i], order[j]); got != want {
+				t.Errorf("%q vs %q: %d, 기대 %d", order[i], order[j], got, want)
+			}
+		}
+	}
+	if compareVersions("v0.1.0", "0.1.0") != 0 || compareVersions(" 0.1.0 ", "0.1.0") != 0 {
+		t.Error("앞의 v·공백")
 	}
 }

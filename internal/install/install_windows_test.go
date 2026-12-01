@@ -233,6 +233,102 @@ func TestInstallRepairs(t *testing.T) {
 	}
 }
 
+// 시나리오 8~11: 같은 버전이면 묻지 않고, 받은 것이 새 버전이면 바꿀지 묻고, 설치된 것이 새 버전이면 알린다.
+// 바꿀 때는 떠 있는 프로그램을 끝내고 실행 파일을 통째로 바꾼 뒤 설치된 쪽을 다시 띄운다.
+func TestUpdate(t *testing.T) {
+	r := newRig(t)
+	r.startup(true)
+	l := r.o.Layout
+	exe := l.Exe()
+
+	os.WriteFile(r.src, []byte("MZ 새 버전"), 0o755)
+	r.o.Version = "0.1.1"
+	r.ui.asked, r.launched = nil, nil
+	if handled, code := r.startup(false); !handled || code != 0 {
+		t.Fatalf("아니요: %v %d", handled, code)
+	}
+	if len(r.ui.asked) != 1 || !strings.Contains(r.ui.asked[0], "버전 0.1.0)를 이 파일(버전 0.1.1)로 바꿀까요") {
+		t.Errorf("질문: %q", r.ui.asked)
+	}
+	if got, _ := os.ReadFile(exe); string(got) != "MZ 시험용 실행 파일" || r.quits != 0 || len(r.launched) != 0 {
+		t.Errorf("아니요인데 바뀜: %q, 끝내기 %d, 실행 %q", got, r.quits, r.launched)
+	}
+
+	if _, code := r.startup(true); code != 0 || len(r.ui.fail) != 0 {
+		t.Fatalf("예: %d %q", code, r.ui.fail)
+	}
+	if got, _ := os.ReadFile(exe); string(got) != "MZ 새 버전" || r.quits != 1 {
+		t.Errorf("바꾸기: %q, 끝내기 %d", got, r.quits)
+	}
+	if r.entry("DisplayVersion") != "0.1.1" {
+		t.Errorf("앱 목록 버전: %q", r.entry("DisplayVersion"))
+	}
+	if len(r.launched) != 1 || r.launched[0][1] != "settings" {
+		t.Errorf("바꾼 뒤 실행: %q", r.launched)
+	}
+
+	// 같은 버전: 묻지 않는다.
+	r.ui.asked, r.launched = nil, nil
+	if _, code := r.startup(); code != 0 || len(r.ui.asked) != 0 || len(r.launched) != 1 {
+		t.Errorf("같은 버전: %d, 질문 %q, 실행 %q", code, r.ui.asked, r.launched)
+	}
+
+	// 설치된 것이 더 새 버전: 알리고 설치된 쪽을 연다. 바꾸지 않는다.
+	r.o.Version = "0.1.0"
+	os.WriteFile(r.src, []byte("MZ 옛 버전"), 0o755)
+	r.launched = nil
+	if _, code := r.startup(); code != 0 || len(r.ui.asked) != 0 || len(r.ui.told) != 1 || !strings.Contains(r.ui.told[0], "0.1.1") {
+		t.Errorf("더 새 버전이 설치됨: %d, 질문 %q, 알림 %q", code, r.ui.asked, r.ui.told)
+	}
+	if got, _ := os.ReadFile(exe); string(got) != "MZ 새 버전" || len(r.launched) != 1 {
+		t.Errorf("옛 버전으로 바꿈: %q, 실행 %q", got, r.launched)
+	}
+
+	// 떠 있는 프로그램이 끝나지 않으면 바꾸지 않고 끝낸 뒤 다시 하라고 알린다.
+	r.o.Version = "0.2.0"
+	r.o.QuitRunning = func() error { return app.ErrStillRunning }
+	r.launched = nil
+	if _, code := r.startup(true); code != 1 || len(r.ui.fail) != 1 || !strings.Contains(r.ui.fail[0], "알림 영역에서") {
+		t.Errorf("끝나지 않을 때: %d %q", code, r.ui.fail)
+	}
+	if got, _ := os.ReadFile(exe); string(got) != "MZ 새 버전" || r.entry("DisplayVersion") != "0.1.1" || len(r.launched) != 0 {
+		t.Errorf("끝나지 않았는데 바뀜: %q, 앱 목록 %q", got, r.entry("DisplayVersion"))
+	}
+}
+
+// 방금 끝낸 프로그램의 실행 파일이 잠깐 잠겨 있어도 풀리면 바꾼다. 끝내 풀리지 않으면 옛 파일을 그대로 둔다.
+func TestReplaceWaitsForLock(t *testing.T) {
+	old := replaceTimeout
+	replaceTimeout = 2 * time.Second
+	t.Cleanup(func() { replaceTimeout = old })
+	dir := t.TempDir()
+	src, dst := filepath.Join(dir, "새.exe"), filepath.Join(dir, ExeName)
+	os.WriteFile(src, []byte("새"), 0o755)
+	os.WriteFile(dst, []byte("옛"), 0o755)
+
+	f, err := os.Open(dst) // 지우기 공유 없이 열어 두면 이름 바꾸기로 덮어쓸 수 없다
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { time.Sleep(500 * time.Millisecond); f.Close() }()
+	if err := copyFile(src, dst); err != nil {
+		t.Fatalf("풀린 뒤: %v", err)
+	}
+	if got, _ := os.ReadFile(dst); string(got) != "새" {
+		t.Errorf("내용: %q", got)
+	}
+
+	f2, _ := os.Open(dst)
+	defer f2.Close()
+	os.WriteFile(src, []byte("더 새"), 0o755)
+	if err := copyFile(src, dst); err == nil {
+		t.Fatal("잠긴 채인데 성공")
+	}
+	if got, _ := os.ReadFile(dst); string(got) != "새" || exists(dst+".new") {
+		t.Errorf("실패 뒤: 내용 %q, 임시 파일 %v", got, exists(dst+".new"))
+	}
+}
+
 // 시나리오 6: 도중에 실패하면 이번에 만든 것을 지우고(앱 목록에 깨진 항목 없음) 오류 창에 이유를 보인다.
 // 원래 있던 폴더와 그 안의 다른 파일은 남긴다.
 func TestInstallRollsBack(t *testing.T) {

@@ -3,9 +3,12 @@
 package install
 
 import (
+	"cmp"
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/tkitbiz/PrinterCleaner/internal/app"
@@ -74,6 +77,9 @@ const (
 	msgNotClosed     = "PrinterCleaner did not close. Quit it from the notification area, then try again."
 	msgRemoved       = "PrinterCleaner was removed.\n\nYour settings and print history are kept in %s. If you install it again, it will use them."
 	msgRemovePartly  = "Some parts of PrinterCleaner could not be removed.\n\n%v"
+
+	msgAskUpdate      = "Replace the installed PrinterCleaner (version %s) with this one (version %s)?\n\nYour settings and print history are kept."
+	msgNewerInstalled = "A newer PrinterCleaner (version %s) is already installed. Opening it instead."
 )
 
 // texts는 설치·제거 창의 한국어다. 키는 영어 원문이다(시험이 빠진 번역을 잡는다).
@@ -85,6 +91,51 @@ var texts = map[string]string{
 	msgNotClosed:     "PrinterCleaner가 끝나지 않았습니다. 알림 영역에서 PrinterCleaner를 끝낸 뒤 다시 해 보세요.",
 	msgRemoved:       "PrinterCleaner를 제거했습니다.\n\n설정과 인쇄 기록은 %s에 남겨 두었습니다. 다시 설치하면 이어서 씁니다.",
 	msgRemovePartly:  "PrinterCleaner의 일부를 지우지 못했습니다.\n\n%v",
+
+	msgAskUpdate:      "설치된 PrinterCleaner(버전 %s)를 이 파일(버전 %s)로 바꿀까요?\n\n설정과 인쇄 기록은 그대로 남습니다.",
+	msgNewerInstalled: "더 새 PrinterCleaner(버전 %s)가 이미 설치되어 있습니다. 설치된 쪽을 엽니다.",
+}
+
+// compareVersions는 "주.부.수[-preview.N]" 두 버전을 견준다(a가 앞이면 음수, 같으면 0).
+// 시험판은 같은 주.부.수의 정식판보다 앞이다. 읽을 수 없는 자리는 0으로 본다.
+func compareVersions(a, b string) int {
+	na, pa := parseVersion(a)
+	nb, pb := parseVersion(b)
+	if c := slices.Compare(na[:], nb[:]); c != 0 {
+		return c
+	}
+	switch {
+	case pa == pb:
+		return 0
+	case pa == "":
+		return 1
+	case pb == "":
+		return -1
+	}
+	xa, xb := strings.Split(pa, "."), strings.Split(pb, ".")
+	for i := 0; i < len(xa) && i < len(xb); i++ {
+		ia, ea := strconv.Atoi(xa[i])
+		ib, eb := strconv.Atoi(xb[i])
+		var c int
+		if ea == nil && eb == nil {
+			c = cmp.Compare(ia, ib)
+		} else {
+			c = strings.Compare(xa[i], xb[i])
+		}
+		if c != 0 {
+			return c
+		}
+	}
+	return cmp.Compare(len(xa), len(xb))
+}
+
+func parseVersion(s string) ([3]int, string) {
+	s, pre, _ := strings.Cut(strings.TrimPrefix(strings.TrimSpace(s), "v"), "-")
+	var n [3]int
+	for i, part := range strings.SplitN(s, ".", 3) {
+		n[i], _ = strconv.Atoi(part)
+	}
+	return n, pre
 }
 
 func (o Options) text(en string, args ...any) string {

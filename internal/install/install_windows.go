@@ -37,19 +37,32 @@ func DefaultLayout() (Layout, error) {
 }
 
 // Startup은 그냥 실행(더블클릭)했을 때 설치를 다룬다. handled면 main은 code로 바로 끝낸다.
-// 설치되어 있지 않으면 설치할지 묻고, 설치되어 있으면 설치된 쪽의 설정 화면을 연다.
+// 설치되어 있지 않으면 설치할지, 설치된 것이 옛 버전이면 바꿀지 묻는다. 같은 버전이면 묻지 않고, 더 새 버전이
+// 설치되어 있으면 그렇다고 알린 뒤 설치된 쪽의 설정 화면을 연다.
 func Startup(o Options, args []string) (handled bool, code int) {
 	if !offers(args, o.Self, o.Layout.Exe()) {
 		return false, 0
 	}
-	if _, ok := installedVersion(o.Layout); ok {
-		return true, o.launchSettings()
-	}
-	if !o.UI.Ask(o.text(msgAskInstall, o.Layout.Dir)) {
+	if v, ok := installedVersion(o.Layout); ok {
+		switch c := compareVersions(o.Version, v); {
+		case c == 0:
+			return true, o.launchSettings()
+		case c < 0:
+			o.UI.Tell(o.text(msgNewerInstalled, v))
+			return true, o.launchSettings()
+		}
+		if !o.UI.Ask(o.text(msgAskUpdate, v, o.Version)) {
+			return true, 0
+		}
+	} else if !o.UI.Ask(o.text(msgAskInstall, o.Layout.Dir)) {
 		return true, 0
 	}
 	if err := o.install(); err != nil {
-		o.UI.Fail(o.text(msgInstallFailed, err))
+		if errors.Is(err, app.ErrStillRunning) {
+			o.UI.Fail(o.text(msgNotClosed))
+		} else {
+			o.UI.Fail(o.text(msgInstallFailed, err))
+		}
 		return true, 1
 	}
 	return true, o.launchSettings()
@@ -159,8 +172,18 @@ func copyFile(src, dst string) (err error) {
 	if err = out.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp, dst)
+	// 방금 끝낸 프로그램의 실행 파일은 프로세스가 다 내려갈 때까지 잠깐 잠겨 있다.
+	deadline := time.Now().Add(replaceTimeout)
+	for {
+		if err = os.Rename(tmp, dst); err == nil || time.Now().After(deadline) {
+			return err
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }
+
+// replaceTimeout은 잠긴 실행 파일이 풀리기를 기다리는 시간이다(시험이 줄인다).
+var replaceTimeout = 5 * time.Second
 
 // writeEntry는 설정 > 앱 목록의 항목을 적는다(현재 사용자 것이라 관리자 권한이 필요 없다).
 func (o Options) writeEntry(exe string) (err error) {
