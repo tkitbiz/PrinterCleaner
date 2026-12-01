@@ -44,6 +44,13 @@ type Options struct {
 	Print func(ctx context.Context, req printer.Request) printer.Result
 	// OpenPreferences는 프린터 드라이버의 인쇄 기본 설정 창을 연다(시험에서는 창을 띄우지 않는 가짜를 넣는다).
 	OpenPreferences func(name string) error
+	// NextRound는 그 프린터로 찍을 색상표의 회차(#번호)다. 없으면 회차를 찍지 않는다.
+	NextRound func(printerID string) int
+	// OnSaved는 설정을 저장한 뒤 불린다(상주 프로그램이 바로 다시 읽게).
+	OnSaved func()
+	// PendingLoad는 서버를 띄우기 전에 다른 쪽(상주 프로그램)이 읽으면서 생긴 일이다.
+	// 깨진 파일을 되살린 일 등을 화면이 처음 열릴 때 한 번 알린다.
+	PendingLoad *config.LoadResult
 }
 
 // Server는 설정 화면 서버 하나다.
@@ -53,7 +60,7 @@ type Server struct {
 	ln      net.Listener
 	addr    string
 	cookie  string
-	token   string
+	token   string // URL()이 돌려주는 첫 토큰
 	session string
 
 	saveMu sync.Mutex // 저장은 한 번에 하나씩
@@ -63,12 +70,12 @@ type Server struct {
 	stopPrint context.CancelFunc
 	printing  sync.WaitGroup
 
-	mu        sync.Mutex
-	tokenUsed bool
-	saved     config.Config // 마지막으로 읽거나 저장한 설정
-	notice    *notice       // 아직 화면에 알리지 않은 읽기 결과
-	lastSeen  time.Time
-	prints    map[string]*printState // 프린터 ID별 마지막 인쇄
+	mu       sync.Mutex
+	tokens   map[string]bool // 아직 쓰지 않은 일회용 토큰
+	saved    config.Config   // 마지막으로 읽거나 저장한 설정
+	notice   *notice         // 아직 화면에 알리지 않은 읽기 결과
+	lastSeen time.Time
+	prints   map[string]*printState // 프린터 ID별 마지막 인쇄
 }
 
 // New는 설정을 읽고 127.0.0.1의 임의 포트를 연다. 요청은 Run이 받는다.
@@ -98,6 +105,9 @@ func New(store *config.Store, opt Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	if p := opt.PendingLoad; p != nil && noticeFrom(*p) != nil && noticeFrom(res) == nil {
+		res = *p
+	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
@@ -115,12 +125,23 @@ func New(store *config.Store, opt Options) (*Server, error) {
 		lastSeen: opt.Now(),
 		prints:   map[string]*printState{},
 	}
+	s.tokens = map[string]bool{s.token: true}
 	s.printCtx, s.stopPrint = context.WithCancel(context.Background())
 	return s, nil
 }
 
 // URL은 화면을 여는 주소다. 토큰은 한 번만 쓸 수 있다.
 func (s *Server) URL() string { return "http://" + s.addr + "/?token=" + s.token }
+
+// NewURL은 새 일회용 토큰을 붙인 주소다. 떠 있는 서버로 설정 화면을 다시 열 때 쓴다.
+func (s *Server) NewURL() string {
+	t := randomHex()
+	s.mu.Lock()
+	s.tokens[t] = true
+	s.lastSeen = s.opt.Now() // 브라우저가 열리기 전에 내려가지 않게
+	s.mu.Unlock()
+	return "http://" + s.addr + "/?token=" + t
+}
 
 // Run은 ctx가 끝나거나 화면이 IdleTimeout 동안 아무 요청도 보내지 않으면 서버를 내리고 돌아온다.
 // 인쇄 중에는 화면이 닫혀도 내려가지 않는다. 내려갈 때 남은 인쇄는 취소한다.
@@ -242,9 +263,13 @@ func (s *Server) guard(next http.Handler) http.Handler {
 func (s *Server) exchangeToken(w http.ResponseWriter, r *http.Request) {
 	given := r.URL.Query().Get("token")
 	s.mu.Lock()
-	ok := !s.tokenUsed && subtle.ConstantTimeCompare([]byte(given), []byte(s.token)) == 1
-	if ok {
-		s.tokenUsed = true
+	ok := false
+	for t := range s.tokens {
+		if subtle.ConstantTimeCompare([]byte(given), []byte(t)) == 1 {
+			ok = true
+			delete(s.tokens, t)
+			break
+		}
 	}
 	s.mu.Unlock()
 	if !ok {

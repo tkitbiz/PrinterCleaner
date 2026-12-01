@@ -366,7 +366,7 @@ func spool(req Request, dm []byte, started chan<- uint32) (uint32, error) {
 	}
 	defer procDeleteDC.Call(hdc)
 
-	doc := docInfo{docName: utf16("PrinterCleaner nozzle chart")}
+	doc := docInfo{docName: utf16(docName)}
 	doc.size = int32(unsafe.Sizeof(doc))
 	if req.Output != "" {
 		doc.output = utf16(req.Output)

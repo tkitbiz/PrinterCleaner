@@ -155,6 +155,9 @@ func (s *Server) handleSave(w http.ResponseWriter, r *http.Request) {
 	s.saved = toSave
 	s.mu.Unlock()
 	res.Saved = &toSave
+	if s.opt.OnSaved != nil {
+		s.opt.OnSaved()
+	}
 	writeJSON(w, http.StatusOK, res)
 }
 

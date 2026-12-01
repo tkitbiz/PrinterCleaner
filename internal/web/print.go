@@ -54,7 +54,11 @@ func (s *Server) handlePrint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := cfg.Printers[idx]
-	req, err := printer.NewRequest(cfg, p, s.opt.DefaultPaper(), s.opt.Now().Format("2006-01-02"), 0)
+	round := 0
+	if s.opt.NextRound != nil {
+		round = s.opt.NextRound(p.ID)
+	}
+	req, err := printer.NewRequest(cfg, p, s.opt.DefaultPaper(), s.opt.Now().Format("2006-01-02"), round)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"status": "error", "message": err.Error()})
 		return

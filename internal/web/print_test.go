@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -220,5 +221,24 @@ func TestOpenPreferences(t *testing.T) {
 	c.do("POST", "/api/printers/p1/preferences", nil, map[string]string{"Origin": "http://evil.example"})
 	if len(ft.names()) != before {
 		t.Error("다른 사이트의 요청으로 창을 엶")
+	}
+}
+
+// "지금 인쇄"도 회차(#번호)를 붙인다.
+func TestPrintNowUsesRound(t *testing.T) {
+	fp := newFakePrinter()
+	s := newTestServer(t, testDir(t), Options{Print: fp.print, NextRound: func(id string) int { return 7 }})
+	c := login(t, s)
+	savePrinter(t, c, false)
+	c.do("POST", "/api/print", []byte(`{"printerId":"p1"}`), nil)
+	waitPrint(t, c, func(p printState) bool { return p.Detail == printer.QueueOffline })
+	fp.release <- printer.Result{Status: printer.StatusSent}
+	reqs := fp.requests()
+	found := false
+	for _, tx := range reqs[0].Page.Texts {
+		found = found || strings.Contains(tx.S, "#7")
+	}
+	if !found {
+		t.Error("색상표에 회차 #7이 없음")
 	}
 }

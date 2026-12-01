@@ -1,4 +1,4 @@
-// printercleaner는 잉크젯 노즐이 마르지 않게 색상표를 정기적으로 인쇄하는 프로그램이다.
+// printercleaner는 잉크젯 노즐이 마르지 않게 색상표를 정기적으로 인쇄하는 상주 프로그램이다.
 package main
 
 import (
@@ -8,14 +8,17 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"time"
 
+	"github.com/tkitbiz/PrinterCleaner/internal/app"
 	"github.com/tkitbiz/PrinterCleaner/internal/config"
-	"github.com/tkitbiz/PrinterCleaner/internal/web"
 )
 
 const usage = `Usage:
+  printercleaner [-config-dir DIR]
+      Run in the background with an icon in the notification area and print on schedule.
   printercleaner settings [-no-browser] [-config-dir DIR]
-      Open the settings page in your web browser.
+      Open the settings page (starts PrinterCleaner if it is not running).
 `
 
 func main() {
@@ -23,15 +26,21 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 || args[0] != "settings" {
-		fmt.Fprint(stderr, usage)
+	settings := len(args) > 0 && args[0] == "settings"
+	if settings {
+		args = args[1:]
+	}
+	fs := flag.NewFlagSet("printercleaner", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() { fmt.Fprint(stderr, usage) }
+	noBrowser := fs.Bool("no-browser", false, "print the settings address instead of opening the browser")
+	dir := fs.String("config-dir", "", "folder of the settings file (default: the user's settings folder)")
+	autostart := fs.Bool("autostart", false, "started at sign-in (do not open any window)")
+	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	fs := flag.NewFlagSet("settings", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	noBrowser := fs.Bool("no-browser", false, "print the address instead of opening the browser")
-	dir := fs.String("config-dir", "", "folder of the settings file (default: the user's settings folder)")
-	if err := fs.Parse(args[1:]); err != nil {
+	if fs.NArg() > 0 {
+		fmt.Fprint(stderr, usage)
 		return 2
 	}
 	if *dir == "" {
@@ -43,22 +52,66 @@ func run(args []string, stdout, stderr io.Writer) int {
 		*dir = d
 	}
 
-	srv, err := web.New(config.NewStore(*dir), web.Options{})
+	release, already, err := app.Lock(*dir)
 	if err != nil {
-		fmt.Fprintln(stderr, "cannot open the settings:", err)
+		fmt.Fprintln(stderr, "cannot start:", err)
 		return 1
 	}
-	fmt.Fprintln(stdout, srv.URL())
+	if already {
+		if *autostart {
+			return 0 // 로그인 때 또 시작됐다 — 이미 떠 있으니 할 일이 없다
+		}
+		// 다시 실행하면 떠 있는 프로그램이 설정 화면을 연다. 막 뜨는 중이면 통로가 생길 때까지 잠깐 기다린다.
+		for i := 0; i < 10; i++ {
+			if err = app.AskRunning(*dir); err == nil {
+				return 0
+			}
+			time.Sleep(300 * time.Millisecond)
+		}
+		fmt.Fprintln(stderr, "PrinterCleaner is already running but did not answer:", err)
+		return 1
+	}
+	defer release()
+
+	opt := app.Options{ConfigDir: *dir, Autostart: app.DefaultRunKey()}
 	if !*noBrowser {
-		if err := openBrowser(srv.URL()); err != nil {
+		opt.OpenBrowser = openBrowser
+	}
+	a, err := app.New(opt)
+	if err != nil {
+		fmt.Fprintln(stderr, "cannot read the settings:", err)
+		return 1
+	}
+
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer cancel()
+	openSettings := func() {
+		url, err := a.OpenSettings(ctx)
+		if *noBrowser || err != nil {
+			fmt.Fprintln(stdout, url)
+		}
+		if err != nil {
 			fmt.Fprintln(stderr, "cannot open the browser; open the address above yourself:", err)
 		}
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	if err := srv.Run(ctx); err != nil {
-		fmt.Fprintln(stderr, err)
+	stopIPC, err := app.ServeIPC(*dir, openSettings)
+	if err != nil {
+		fmt.Fprintln(stderr, "cannot start:", err)
 		return 1
 	}
+	defer stopIPC()
+
+	done := make(chan struct{})
+	go func() {
+		a.Run(ctx)
+		close(done)
+	}()
+	// 직접 실행했는데 아직 프린터가 없으면 설정 화면부터 연다(로그인 때 자동 시작이면 열지 않는다).
+	if settings || (!*autostart && !a.HasPrinters()) {
+		openSettings()
+	}
+	app.RunTray(ctx, cancel, a, done)
+	cancel()
+	<-done
 	return 0
 }

@@ -389,3 +389,37 @@ func TestIdleShutdown(t *testing.T) {
 		t.Error("내려간 뒤에도 연결됨")
 	}
 }
+
+// 상주 프로그램이 설정을 다시 열 때: 새 주소마다 토큰이 따로 있고, 각각 한 번만 쓸 수 있다.
+func TestNewURLTokens(t *testing.T) {
+	s := newTestServer(t, testDir(t), Options{})
+	login(t, s) // 첫 주소를 씀
+	for i := 0; i < 2; i++ {
+		c := &client{t: t, s: s}
+		u, _ := url.Parse(s.NewURL())
+		if w := c.do("GET", u.RequestURI(), nil, nil); w.Code != http.StatusSeeOther || c.cookie == nil {
+			t.Fatalf("%d번째 새 주소: %d", i+1, w.Code)
+		}
+		again := &client{t: t, s: s}
+		if w := again.do("GET", u.RequestURI(), nil, nil); w.Code != http.StatusForbidden {
+			t.Errorf("%d번째 새 주소를 두 번 씀: %d", i+1, w.Code)
+		}
+	}
+}
+
+// 저장하면 OnSaved가 불리고, 상주 프로그램이 먼저 읽으며 생긴 일(되살림)은 화면에 알린다.
+func TestOnSavedAndPendingLoad(t *testing.T) {
+	saved := 0
+	pending := &config.LoadResult{Status: config.RestoredBackup, Preserved: []string{"config.json.broken-1"}}
+	s := newTestServer(t, testDir(t), Options{OnSaved: func() { saved++ }, PendingLoad: pending})
+	c := login(t, s)
+	st := decode[state](t, c.do("GET", "/api/state", nil, nil))
+	if st.Notice == nil || st.Notice.Kind != "restored" {
+		t.Errorf("미리 생긴 일을 알리지 않음: %+v", st.Notice)
+	}
+	st.Config.Schedule.IntervalDays = 5
+	saveCfg(t, c, st.Config, "")
+	if saved != 1 {
+		t.Errorf("OnSaved %d번", saved)
+	}
+}

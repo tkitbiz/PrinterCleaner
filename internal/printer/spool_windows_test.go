@@ -197,3 +197,33 @@ func pauseJob(printerName string, job uint32) error {
 	}
 	return nil
 }
+
+// 프로그램이 갑자기 끝나 남은 작업은 다음 시작 때 지운다(시험: 작업을 멈춰 남긴 뒤 정리한다).
+func TestCleanupJobs(t *testing.T) {
+	req, _ := pdfRequest(t, config.PaperA4, config.PresetColor)
+	mustBeSafe(t, req)
+	started := make(chan uint32, 1)
+	req.afterStart = func(job uint32) { pauseJob(pdfPrinter, job) }
+	h, err := openPrinter(pdfPrinter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer procClosePrinter.Call(uintptr(h))
+	dm, err := devModeFor(h, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() { spool(req, dm, started); close(done) }() // 멈춘 작업에서 EndDoc이 기다린다
+	job := <-started
+	time.Sleep(300 * time.Millisecond)
+	if n := CleanupJobs([]string{pdfPrinter, "없는 프린터 PrinterCleaner 시험"}); n != 1 {
+		t.Errorf("지운 작업 %d개, 기대 1개", n)
+	}
+	mustBeGone(t, job)
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Error("작업을 지웠는데 EndDoc이 돌아오지 않음")
+	}
+}
