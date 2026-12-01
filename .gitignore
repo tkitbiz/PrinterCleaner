@@ -14,3 +14,6 @@ Desktop.ini
 .env
 .env.*
 !.env.example
+
+# 빌드 결과물
+dist/
