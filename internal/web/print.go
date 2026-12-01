@@ -1,0 +1,97 @@
+package web
+
+import (
+	"encoding/json"
+	"net/http"
+	"time"
+
+	"github.com/tkitbiz/PrinterCleaner/internal/printer"
+)
+
+// printing은 인쇄가 아직 끝나지 않은 상태다. 끝나면 printer.Status 값(sent·timedOut·cancelled·failed)이 된다.
+const printing = "printing"
+
+// printState는 프린터 하나의 마지막 "지금 인쇄"다. 화면이 2초마다 읽어 보인다.
+type printState struct {
+	PrinterID      string     `json:"printerId"`
+	State          string     `json:"state"`
+	Detail         string     `json:"detail"` // 인쇄 중이면 대기열 상태(printer.Queue…), 실패면 이유
+	TimeoutMinutes int        `json:"timeoutMinutes"`
+	Started        time.Time  `json:"started"`
+	Ended          *time.Time `json:"ended,omitempty"`
+}
+
+// handlePrint는 저장된 설정의 프린터 하나로 색상표 한 장을 보낸다. 사용자가 단추를 눌러 부르는 것이라 바로 보낸다.
+// 인쇄는 대기열에서 빠질 때까지(최대 그 프린터의 대기 제한 시간) 걸리므로 기다리지 않고 202를 돌려준다.
+func (s *Server) handlePrint(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		PrinterID string `json:"printerId"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"status": "error", "message": err.Error()})
+		return
+	}
+
+	s.mu.Lock()
+	cfg := s.saved
+	if p := s.prints[body.PrinterID]; p != nil && p.State == printing {
+		s.mu.Unlock()
+		writeJSON(w, http.StatusConflict, map[string]string{"status": "busy"})
+		return
+	}
+	s.mu.Unlock()
+
+	idx := -1
+	for i, p := range cfg.Printers {
+		if p.ID == body.PrinterID {
+			idx = i
+		}
+	}
+	if idx < 0 {
+		writeJSON(w, http.StatusNotFound, map[string]string{"status": "notSaved"})
+		return
+	}
+	p := cfg.Printers[idx]
+	req, err := printer.NewRequest(cfg, p, s.opt.DefaultPaper(), s.opt.Now().Format("2006-01-02"), 0)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"status": "error", "message": err.Error()})
+		return
+	}
+
+	st := &printState{PrinterID: p.ID, State: printing, TimeoutMinutes: p.QueueTimeoutMinutes, Started: s.opt.Now()}
+	s.mu.Lock()
+	if cur := s.prints[p.ID]; cur != nil && cur.State == printing { // 두 번 누른 요청이 동시에 들어온 경우
+		s.mu.Unlock()
+		writeJSON(w, http.StatusConflict, map[string]string{"status": "busy"})
+		return
+	}
+	s.prints[p.ID] = st
+	snapshot := *st
+	s.mu.Unlock()
+
+	req.Progress = func(detail string) {
+		s.mu.Lock()
+		st.Detail = detail
+		s.mu.Unlock()
+	}
+	s.printing.Add(1)
+	go func() {
+		defer s.printing.Done()
+		res := s.opt.Print(s.printCtx, req)
+		end := s.opt.Now()
+		s.mu.Lock()
+		st.State, st.Detail, st.Ended = string(res.Status), res.Detail, &end
+		s.mu.Unlock()
+	}()
+	writeJSON(w, http.StatusAccepted, snapshot)
+}
+
+func (s *Server) handlePrints(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	list := make([]printState, 0, len(s.prints))
+	for _, p := range s.prints {
+		list = append(list, *p)
+	}
+	s.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{"prints": list})
+}

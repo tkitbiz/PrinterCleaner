@@ -26,6 +26,7 @@ import (
 	"github.com/chromedp/chromedp/kb"
 
 	"github.com/tkitbiz/PrinterCleaner/internal/config"
+	"github.com/tkitbiz/PrinterCleaner/internal/printer"
 )
 
 const shotsEnv = "PRINTERCLEANER_UI_SHOTS"
@@ -113,8 +114,13 @@ type uiPage struct {
 // openPage는 dir의 설정으로 서버를 띄우고 새 탭에서 일회용 주소로 연다. lang은 브라우저 언어다.
 func openPage(t *testing.T, dir, lang string) *uiPage {
 	t.Helper()
+	return openPageWith(t, dir, lang, Options{})
+}
+
+func openPageWith(t *testing.T, dir, lang string, opt Options) *uiPage {
+	t.Helper()
 	bctx := sharedBrowser(t)
-	srv := newTestServer(t, dir, Options{})
+	srv := newTestServer(t, dir, opt)
 	rctx, stop := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { srv.Run(rctx); close(done) }()
@@ -596,5 +602,40 @@ func TestBrowserScaling(t *testing.T) {
 			t.Errorf("배율 %.0f%%: 가로로 넘침 %v", f*100, over)
 		}
 		p.shot(fmt.Sprintf("scale-%.0f", f*100))
+	}
+}
+
+// 시나리오 1·5: "지금 한 장 인쇄"를 누르면 확인 창 없이 보내고, 기다리는 동안의 상태와 결과를 카드에 보인다.
+// 인쇄는 가짜다(진짜 프린터로 보내지 않는다).
+func TestBrowserPrintNow(t *testing.T) {
+	fp := newFakePrinter()
+	p := openPageWith(t, testDir(t), "ko-KR", Options{Print: fp.print})
+	p.waitJS(`printersLoaded`)
+	p.click("#addPrinter")
+	p.waitSaved()
+	disabled := `document.querySelector("#printers li .print-now").disabled`
+	status := `document.querySelector("#printers li [data-print-status]").textContent`
+	if p.truth(disabled) {
+		t.Fatal("설치된 프린터인데 인쇄 단추가 꺼져 있음")
+	}
+	p.click("#printers li .print-now")
+	p.waitJS(status + `.includes("꺼져 있거나")`)
+	if !p.truth(disabled) || p.truth(`document.querySelector("#confirmRemove").open`) {
+		t.Error("인쇄 중에 단추가 켜져 있거나 확인 창이 뜸")
+	}
+	p.shot("print-waiting")
+	fp.release <- printer.Result{Status: printer.StatusSent}
+	p.waitJS(status + `.includes("프린터로 보냈습니다")`)
+	if p.truth(disabled) {
+		t.Error("인쇄가 끝났는데 단추가 꺼져 있음")
+	}
+	if reqs := fp.requests(); len(reqs) != 1 || reqs[0].Printer.Target != "거실 프린터" {
+		t.Errorf("보낸 요청: %+v", reqs)
+	}
+
+	// IPP는 아직 인쇄하지 않는다: 단추가 꺼지고 이유가 보인다.
+	p.choose(`#printers li [data-field="route"]`, "ipp")
+	if !p.truth(disabled) || p.truth(`document.querySelector("#printers li [data-print-unsupported]").hidden`) {
+		t.Error("IPP인데 인쇄 단추가 켜져 있거나 안내가 없음")
 	}
 }

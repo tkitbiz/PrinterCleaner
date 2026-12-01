@@ -27,6 +27,8 @@ let lastPreview = "";
 let lastEstimate = null;
 let previewTimer = null;
 let removing = null;
+let prints = {}; // 프린터 ID별 마지막 "지금 인쇄"
+let printPoll = null;
 let uid = 0;
 
 // ── 번역 ──
@@ -74,6 +76,7 @@ function applyLang() {
   renderErrors();
   renderNotices();
   renderEstimate();
+  renderPrints();
 }
 
 // ── 상태 줄·알림 ──
@@ -212,6 +215,7 @@ function fillForm(cfg) {
   for (const cb of $$("#weekdays input")) cb.checked = cfg.schedule.weekdays.includes(cb.value);
   $("#printers").replaceChildren(...cfg.printers.map(printerCard));
   $("#noPrinters").hidden = cfg.printers.length > 0;
+  renderPrints();
   $("#extraColors").replaceChildren(...cfg.chart.extraColors.map(colorItem));
   syncChartUI();
 }
@@ -297,6 +301,103 @@ function updatePrinterUI(li) {
   $('label[data-for="target"]', li).htmlFor = route === "spooler" ? sel.id : text.id;
   $('[data-route="ipp"]', li).hidden = route !== "ipp";
   $('[data-show="photo"]', li).hidden = field(li, "mediaType").value !== "photo";
+  const supported = canPrint(li);
+  $("[data-print-unsupported]", li).hidden = supported;
+  const p = prints[li.dataset.id];
+  $(".print-now", li).disabled = !supported || readOnly || (p && p.state === "printing");
+}
+
+// ── 지금 인쇄 ──
+
+// canPrint는 이 버전이 그 연결 방법으로 인쇄할 수 있는지다(지금은 Windows에 설치된 프린터만).
+function canPrint(li) {
+  return state.platform === "windows" && field(li, "route").value === "spooler";
+}
+
+// settle은 아직 보내지 않았거나 보내는 중인 저장이 끝날 때까지 기다린다. 인쇄는 저장된 설정으로 한다.
+async function settle() {
+  if (timer !== null) await save();
+  while (saving) await new Promise((r) => setTimeout(r, 50));
+}
+
+async function printNow(li) {
+  const id = li.dataset.id;
+  $(".print-now", li).disabled = true;
+  await settle();
+  try {
+    const r = await fetch("/api/print", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ printerId: id }),
+    });
+    const b = await r.json();
+    if (r.status === 404) prints[id] = { state: "notSaved" };
+    else if (r.ok) prints[id] = b;
+    else if (r.status !== 409) prints[id] = { state: "failed", detail: b.message || String(r.status) };
+  } catch {
+    setOffline();
+  }
+  refreshPrints();
+}
+
+async function refreshPrints() {
+  clearTimeout(printPoll);
+  try {
+    const r = await fetch("/api/prints");
+    const b = await r.json();
+    for (const p of b.prints) prints[p.printerId] = p;
+  } catch {
+    setOffline();
+  }
+  renderPrints();
+  if (Object.values(prints).some((p) => p.state === "printing")) printPoll = setTimeout(refreshPrints, 2000);
+}
+
+function renderPrints() {
+  for (const li of $$("#printers > li")) {
+    $("[data-print-status]", li).textContent = printText(prints[li.dataset.id]);
+    updatePrinterUI(li);
+  }
+}
+
+function printText(p) {
+  if (!p) return "";
+  const at = p.ended ? new Date(p.ended).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" }) : "";
+  switch (p.state) {
+    case "printing":
+      return queueText(p.detail);
+    case "sent":
+      return t("Sent to the printer at %s.", [at]);
+    case "timedOut":
+      return t("Cancelled at %s because it waited in the print queue longer than %d minutes.", [at, p.timeoutMinutes]);
+    case "cancelled":
+      return t("The print was cancelled at %s.", [at]);
+    case "failed":
+      return t("Could not print: %s", [p.detail]);
+    case "notSaved":
+      return t("Fix this printer's settings first, then try again.");
+  }
+  return "";
+}
+
+function queueText(detail) {
+  switch (detail) {
+    case "waiting":
+      return t("Waiting in the print queue…");
+    case "printing":
+      return t("Printing…");
+    case "offline":
+      return t("The printer is off or not connected. Waiting…");
+    case "paperOut":
+      return t("The printer is out of paper. Waiting…");
+    case "error":
+      return t("The printer reports a problem. Waiting…");
+    case "paused":
+      return t("The print job is paused. Waiting…");
+    case "attention":
+      return t("The printer needs attention. Waiting…");
+  }
+  return t("Sending to the printer…");
 }
 
 function readPrinter(li) {
@@ -511,7 +612,10 @@ function setReadOnly(on) {
   for (const el of $$("#main input, #main select, #main button")) {
     if (el.id !== "previewPaper") el.disabled = on;
   }
-  if (!on) syncChartUI();
+  if (!on) {
+    syncChartUI();
+    renderPrints();
+  }
   if (on) setStatus("View only");
 }
 
@@ -587,6 +691,11 @@ function bind() {
     changed(0);
   });
   main.addEventListener("click", (e) => {
+    const pn = e.target.closest("button.print-now");
+    if (pn) {
+      printNow(pn.closest("li"));
+      return;
+    }
     const rm = e.target.closest("button.remove");
     if (!rm) return;
     const li = rm.closest("li");
@@ -672,6 +781,7 @@ async function init() {
   $("#main").hidden = false;
   loadPrinters();
   updatePreview();
+  refreshPrints();
 }
 
 init();

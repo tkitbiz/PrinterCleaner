@@ -202,7 +202,12 @@
       <p class="error" data-err=".queueTimeoutMinutes"></p>
     </div>
     <p class="error" data-err=".id"></p>
-    <button type="button" class="remove" data-t>Remove printer</button>
+    <div class="row wrap">
+      <button type="button" class="print-now" data-t>Print one page now</button>
+      <button type="button" class="remove" data-t>Remove printer</button>
+    </div>
+    <p class="hint" data-print-unsupported data-t>Printing with this connection method will come in a later version.</p>
+    <p class="hint" data-print-status aria-live="polite"></p>
   </li>
 </template>
 

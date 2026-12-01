@@ -40,6 +40,8 @@ type Options struct {
 	DefaultPaper func() config.PaperSize
 	Now          func() time.Time
 	Platform     string
+	// Print는 색상표 한 장을 프린터로 보낸다(시험에서는 가짜를 넣는다).
+	Print func(ctx context.Context, req printer.Request) printer.Result
 }
 
 // Server는 설정 화면 서버 하나다.
@@ -54,11 +56,17 @@ type Server struct {
 
 	saveMu sync.Mutex // 저장은 한 번에 하나씩
 
+	// 인쇄는 서버가 내려갈 때 함께 멈춘다(대기열의 작업을 지운다).
+	printCtx  context.Context
+	stopPrint context.CancelFunc
+	printing  sync.WaitGroup
+
 	mu        sync.Mutex
 	tokenUsed bool
 	saved     config.Config // 마지막으로 읽거나 저장한 설정
 	notice    *notice       // 아직 화면에 알리지 않은 읽기 결과
 	lastSeen  time.Time
+	prints    map[string]*printState // 프린터 ID별 마지막 인쇄
 }
 
 // New는 설정을 읽고 127.0.0.1의 임의 포트를 연다. 요청은 Run이 받는다.
@@ -77,6 +85,9 @@ func New(store *config.Store, opt Options) (*Server, error) {
 	}
 	if opt.Platform == "" {
 		opt.Platform = runtime.GOOS
+	}
+	if opt.Print == nil {
+		opt.Print = printer.Print
 	}
 	cfg, res, err := store.Load()
 	if err != nil {
@@ -97,7 +108,9 @@ func New(store *config.Store, opt Options) (*Server, error) {
 		saved:    cfg,
 		notice:   noticeFrom(res),
 		lastSeen: opt.Now(),
+		prints:   map[string]*printState{},
 	}
+	s.printCtx, s.stopPrint = context.WithCancel(context.Background())
 	return s, nil
 }
 
@@ -105,7 +118,12 @@ func New(store *config.Store, opt Options) (*Server, error) {
 func (s *Server) URL() string { return "http://" + s.addr + "/?token=" + s.token }
 
 // Run은 ctx가 끝나거나 화면이 IdleTimeout 동안 아무 요청도 보내지 않으면 서버를 내리고 돌아온다.
+// 인쇄 중에는 화면이 닫혀도 내려가지 않는다. 내려갈 때 남은 인쇄는 취소한다.
 func (s *Server) Run(ctx context.Context) error {
+	defer func() {
+		s.stopPrint()
+		s.printing.Wait()
+	}()
 	srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(s.ln) }()
@@ -144,6 +162,11 @@ func shutdown(srv *http.Server) error {
 func (s *Server) idle() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	for _, p := range s.prints {
+		if p.State == printing {
+			return false
+		}
+	}
 	return s.opt.Now().Sub(s.lastSeen) >= s.opt.IdleTimeout
 }
 
@@ -167,6 +190,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/chart.png", s.handleChartPNG)
 	mux.HandleFunc("GET /api/chart.pdf", s.handleChartPDF)
 	mux.HandleFunc("GET /api/estimate", s.handleEstimate)
+	mux.HandleFunc("POST /api/print", s.handlePrint)
+	mux.HandleFunc("GET /api/prints", s.handlePrints)
 	return s.guard(mux)
 }
 

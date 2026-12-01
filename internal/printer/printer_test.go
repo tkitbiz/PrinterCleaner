@@ -2,9 +2,66 @@ package printer
 
 import (
 	"testing"
+	"time"
 
+	"github.com/tkitbiz/PrinterCleaner/internal/chart"
 	"github.com/tkitbiz/PrinterCleaner/internal/config"
 )
+
+func TestQueueDetail(t *testing.T) {
+	cases := map[uint32]string{
+		0:                                 QueueWaiting,
+		jobSpooling:                       QueueWaiting,
+		jobPrinting:                       QueuePrinting,
+		jobPaused:                         QueuePaused,
+		jobPrinting | jobOffline:          QueueOffline,
+		jobPaperOut | jobPrinting:         QueuePaperOut,
+		jobError | jobPaused:              QueueError,
+		jobBlockedDevQ:                    QueueError,
+		jobUserIntervention | jobPrinting: QueueAttention,
+	}
+	for st, want := range cases {
+		if got := queueDetail(st); got != want {
+			t.Errorf("%#x: %s, 기대 %s", st, got, want)
+		}
+	}
+	if !jobDone(jobPrinted) || !jobDone(jobComplete) || jobDone(jobPrinting) {
+		t.Error("끝남 판단이 틀림")
+	}
+	if !jobGoingAway(jobDeleting) || jobGoingAway(jobPaused) {
+		t.Error("지우는 중 판단이 틀림")
+	}
+}
+
+// mm 영역을 장치 화소로: 600dpi, 인쇄 가능 영역이 용지 가장자리에서 (100, 50)화소 안쪽에서 시작한다.
+func TestDeviceBox(t *testing.T) {
+	x, y, w, h := deviceBox(chart.Box{X: 25.4, Y: 50.8, W: 1, H: 0.01}, 600, 600, 100, 50, 0, 0)
+	if x != 500 || y != 1150 || w != 24 || h != 1 {
+		t.Errorf("%d %d %d %d", x, y, w, h)
+	}
+	x, _, _, _ = deviceBox(chart.Box{X: 0}, 300, 300, 0, 0, 2.54, 0) // 실제 용지가 더 넓으면 가운데로 민다
+	if x != 30 {
+		t.Errorf("가운데 맞춤 %d", x)
+	}
+}
+
+func TestNewRequest(t *testing.T) {
+	cfg := config.Default()
+	cfg.Chart.Preset = config.PresetMono
+	p := config.NewPrinter()
+	p.ID, p.Route, p.Target, p.QueueTimeoutMinutes = "a", config.RouteSpooler, "x", 45
+	req, err := NewRequest(cfg, p, config.PaperLetter, "2026-12-01", 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req.Page.Paper.Name != "letter" || !req.Mono || req.Timeout != 45*time.Minute {
+		t.Errorf("요청: 용지 %s 흑백 %v 제한 %v", req.Page.Paper.Name, req.Mono, req.Timeout)
+	}
+	p.PaperSize = config.PaperA4
+	if req, _ := NewRequest(config.Default(), p, config.PaperLetter, "", 0); req.Page.Paper.Name != "a4" || req.Mono {
+		t.Errorf("A4 컬러: %s %v", req.Page.Paper.Name, req.Mono)
+	}
+}
 
 func TestPaperForLocale(t *testing.T) {
 	cases := map[string]config.PaperSize{
