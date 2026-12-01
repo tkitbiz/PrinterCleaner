@@ -50,6 +50,18 @@ func TestRunKeySync(t *testing.T) {
 	if got := read(t, path, "PrinterCleaner"); got != "" {
 		t.Errorf("임시 실행 파일을 등록함: %q", got)
 	}
+
+	// 다른 곳에 설치한 PrinterCleaner를 가리키는 값은, 이 복사본의 "로그인할 때 시작"이 꺼져 있어도 지우지 않는다.
+	if err := k.Sync(true); err != nil {
+		t.Fatal(err)
+	}
+	copyOff := RunKey{Path: path, Name: "PrinterCleaner", Exe: `D:\Test\printercleaner.exe`}
+	if err := copyOff.Sync(false); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, path, "PrinterCleaner"); got != `"`+exe+`" --autostart` {
+		t.Errorf("다른 설치의 자동 시작을 지움: %q", got)
+	}
 }
 
 func read(t *testing.T, path, name string) string {
