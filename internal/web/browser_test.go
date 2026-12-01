@@ -621,6 +621,10 @@ func TestBrowserPrintNow(t *testing.T) {
 	}
 	p.click("#printers li .print-now")
 	p.waitJS(status + `.includes("꺼져 있거나")`)
+	// 전원을 끈 WSD 프린터는 "오프라인"이 아니라 작업 오류로만 보인다. 그때도 꺼져 있을 수 있다고 알려야 한다.
+	if s := p.str(`queueText("error")`); !strings.Contains(s, "꺼져 있거나") {
+		t.Errorf("작업 오류 문구: %q", s)
+	}
 	if !p.truth(disabled) || p.truth(`document.querySelector("#confirmRemove").open`) {
 		t.Error("인쇄 중에 단추가 켜져 있거나 확인 창이 뜸")
 	}

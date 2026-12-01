@@ -446,7 +446,7 @@ function queueText(detail) {
     case "paperOut":
       return t("The printer is out of paper. Waiting…");
     case "error":
-      return t("The printer reports a problem. Waiting…");
+      return t("The printer is off or has a problem. Waiting…");
     case "paused":
       return t("The print job is paused. Waiting…");
     case "attention":

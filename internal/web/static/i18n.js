@@ -66,7 +66,7 @@ window.I18N = {
     "Printing…": "인쇄 중…",
     "The printer is off or not connected. Waiting…": "프린터가 꺼져 있거나 연결되지 않았습니다. 기다리는 중…",
     "The printer is out of paper. Waiting…": "용지가 없습니다. 기다리는 중…",
-    "The printer reports a problem. Waiting…": "프린터에 문제가 있습니다. 기다리는 중…",
+    "The printer is off or has a problem. Waiting…": "프린터가 꺼져 있거나 문제가 있습니다. 기다리는 중…",
     "The print job is paused. Waiting…": "인쇄 작업이 일시 중지되어 있습니다. 기다리는 중…",
     "The printer needs attention. Waiting…": "프린터를 확인해 주세요. 기다리는 중…",
     "Sent to the printer at %s.": "%s에 프린터로 보냈습니다.",

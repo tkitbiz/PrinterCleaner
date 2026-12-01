@@ -101,6 +101,7 @@ func queueDetail(status uint32) string {
 		return QueueOffline
 	case status&jobPaperOut != 0:
 		return QueuePaperOut
+	// 전원을 끈 WSD 프린터는 프린터 상태가 "정상"인 채 작업에만 오류 비트가 붙는다. 그래서 화면 문구는 "꺼져 있거나 문제"다.
 	case status&(jobError|jobBlockedDevQ) != 0:
 		return QueueError
 	case status&jobUserIntervention != 0:
