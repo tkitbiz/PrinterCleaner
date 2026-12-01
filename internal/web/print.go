@@ -2,9 +2,11 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
+	"github.com/tkitbiz/PrinterCleaner/internal/config"
 	"github.com/tkitbiz/PrinterCleaner/internal/printer"
 )
 
@@ -94,4 +96,32 @@ func (s *Server) handlePrints(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{"prints": list})
+}
+
+// handlePreferences는 저장된 프린터 하나의 드라이버 "인쇄 기본 설정" 창을 연다(헤드 청소 같은 유지 관리는 거기서 한다).
+// 저장된 설정의 이름으로만 열므로 화면이 아무 이름이나 넘길 수 없다.
+func (s *Server) handlePreferences(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	cfg := s.saved
+	s.mu.Unlock()
+	id := r.PathValue("id")
+	for _, p := range cfg.Printers {
+		if p.ID != id {
+			continue
+		}
+		if p.Route != config.RouteSpooler {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"status": "unsupported"})
+			return
+		}
+		switch err := s.opt.OpenPreferences(p.Target); {
+		case errors.Is(err, printer.ErrNotFound):
+			writeJSON(w, http.StatusNotFound, map[string]string{"status": "notFound"})
+		case err != nil:
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"status": "error", "message": err.Error()})
+		default:
+			writeJSON(w, http.StatusOK, map[string]string{"status": "opened"})
+		}
+		return
+	}
+	writeJSON(w, http.StatusNotFound, map[string]string{"status": "notSaved"})
 }

@@ -99,4 +99,10 @@ button.danger { border-color: var(--error); color: var(--error); }
 dialog { border: 1px solid var(--line); border-radius: 0.5rem; padding: 1rem 1.25rem; color: var(--fg); background: var(--bg); max-width: min(28rem, 90vw); }
 dialog::backdrop { background: rgb(0 0 0 / 0.35); }
 
+
+.guide { margin: 1rem 0; }
+.guide summary { cursor: pointer; font-weight: 600; }
+.guide ul { margin: 0.5rem 0; padding-left: 1.25rem; }
+.guide li { margin: 0.25rem 0; }
+
 [hidden] { display: none !important; }

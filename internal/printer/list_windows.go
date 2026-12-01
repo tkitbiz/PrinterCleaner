@@ -24,18 +24,20 @@ const (
 	localeReturnNumber     = 0x20000000
 )
 
-// printerInfo4는 PRINTER_INFO_4W다. 프린터에 묻지 않고 이름만 읽어 꺼진 네트워크 프린터가 있어도 빠르다.
-type printerInfo4 struct {
-	name       *uint16
-	server     *uint16
-	attributes uint32
+// printerInfo5는 PRINTER_INFO_5W다. 이름과 포트만 담아 드라이버에 묻지 않으므로, 꺼진 네트워크 프린터가 있어도 빠르다.
+type printerInfo5 struct {
+	name                     *uint16
+	port                     *uint16
+	attributes               uint32
+	deviceNotSelectedTimeout uint32
+	transmissionRetryTimeout uint32
 }
 
 // List는 이 PC에 설치된 프린터(로컬과 연결된 네트워크 프린터)다. 이름순이다.
 func List() ([]Installed, error) {
 	flags := uintptr(printerEnumLocal | printerEnumConnections)
 	var needed, returned uint32
-	r, _, err := procEnumPrinters.Call(flags, 0, 4, 0, 0,
+	r, _, err := procEnumPrinters.Call(flags, 0, 5, 0, 0,
 		uintptr(unsafe.Pointer(&needed)), uintptr(unsafe.Pointer(&returned)))
 	if r == 0 && err != windows.ERROR_INSUFFICIENT_BUFFER {
 		return nil, err
@@ -44,17 +46,18 @@ func List() ([]Installed, error) {
 		return nil, nil
 	}
 	buf := make([]byte, needed)
-	r, _, err = procEnumPrinters.Call(flags, 0, 4, uintptr(unsafe.Pointer(&buf[0])), uintptr(needed),
+	r, _, err = procEnumPrinters.Call(flags, 0, 5, uintptr(unsafe.Pointer(&buf[0])), uintptr(needed),
 		uintptr(unsafe.Pointer(&needed)), uintptr(unsafe.Pointer(&returned)))
 	if r == 0 {
 		return nil, err
 	}
 	def := defaultPrinter()
-	infos := unsafe.Slice((*printerInfo4)(unsafe.Pointer(&buf[0])), returned)
+	infos := unsafe.Slice((*printerInfo5)(unsafe.Pointer(&buf[0])), returned)
 	list := make([]Installed, 0, returned)
 	for _, in := range infos {
 		name := windows.UTF16PtrToString(in.name)
-		list = append(list, Installed{Name: name, Default: name == def})
+		port := windows.UTF16PtrToString(in.port)
+		list = append(list, Installed{Name: name, Default: name == def, Port: port, WebPage: webPageForPort(port)})
 	}
 	runtime.KeepAlive(buf)
 	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })

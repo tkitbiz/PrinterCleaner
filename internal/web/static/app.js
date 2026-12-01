@@ -305,6 +305,55 @@ function updatePrinterUI(li) {
   $("[data-print-unsupported]", li).hidden = supported;
   const p = prints[li.dataset.id];
   $(".print-now", li).disabled = !supported || readOnly || (p && p.state === "printing");
+  const tools = $(".open-tools", li);
+  tools.hidden = !supported;
+  tools.disabled = readOnly;
+  const page = webPage(li);
+  const link = $(".web-page", li);
+  link.hidden = !page;
+  if (page) link.href = page;
+  else link.removeAttribute("href");
+}
+
+// ── 프린터 관리 ──
+
+// webPage는 프린터 웹 페이지 주소다. IPP 주소면 그 호스트, 설치된 프린터면 포트에서 찾은 주소. 모르면 빈 값이다.
+function webPage(li) {
+  const route = field(li, "route").value;
+  if (route === "spooler") {
+    const p = installed.find((x) => x.name === $('select[data-field="target"]', li).value);
+    return (p && p.webPage) || "";
+  }
+  if (route !== "ipp") return "";
+  try {
+    const u = new URL($('input[data-field="target"]', li).value.trim());
+    if (!["ipp:", "ipps:", "http:", "https:"].includes(u.protocol) || !u.hostname) return "";
+    const secure = u.protocol === "ipps:" || u.protocol === "https:";
+    return (secure ? "https://" : "http://") + u.hostname + "/";
+  } catch {
+    return "";
+  }
+}
+
+let toolMessages = {}; // 프린터 ID별 "프린터 관리 열기" 결과
+
+async function openTools(li) {
+  const id = li.dataset.id;
+  await settle();
+  let msg;
+  try {
+    const r = await fetch("/api/printers/" + encodeURIComponent(id) + "/preferences", { method: "POST" });
+    const b = await r.json();
+    msg = { opened: { key: "The printer tools window has opened. If you do not see it, look for it on the taskbar." },
+      notFound: { key: "This printer was not found on this computer." },
+      notSaved: { key: "Fix this printer's settings first, then try again." },
+    }[b.status] || { key: "Could not open the printer tools: %s", args: [b.message || b.status] };
+  } catch {
+    setOffline();
+    return;
+  }
+  toolMessages[id] = msg;
+  renderPrints();
 }
 
 // ── 지금 인쇄 ──
@@ -356,6 +405,8 @@ async function refreshPrints() {
 function renderPrints() {
   for (const li of $$("#printers > li")) {
     $("[data-print-status]", li).textContent = printText(prints[li.dataset.id]);
+    const m = toolMessages[li.dataset.id];
+    $("[data-tools-status]", li).textContent = m ? t(m.key, m.args) : "";
     updatePrinterUI(li);
   }
 }
@@ -449,7 +500,10 @@ async function loadPrinters() {
   } catch (e) {
     addNotice({ id: "printers", key: "Could not read the printers installed on this computer: %s", args: [e.message] });
   }
-  for (const li of $$("#printers > li")) fillTargets(li);
+  for (const li of $$("#printers > li")) {
+    fillTargets(li);
+    updatePrinterUI(li); // 설치된 프린터의 웹 페이지는 목록을 받은 뒤에야 안다
+  }
 }
 
 // ── 추가 색 ──
@@ -671,6 +725,7 @@ function bind() {
     const el = e.target;
     if (el.matches('input[type="text"], input[type="number"]')) changed(600);
     else if (el.matches('input[type="color"]')) changed(400);
+    if (el.matches('input[data-field="target"]')) updatePrinterUI(el.closest("li")); // 웹 페이지 주소를 따라 바꾼다
   });
   main.addEventListener("compositionend", () => changed(600));
   main.addEventListener("change", (e) => {
@@ -680,17 +735,27 @@ function bind() {
       return;
     }
     const li = el.closest("#printers > li");
+    if (li && el.matches('[data-field="route"], [data-field="target"]')) {
+      delete toolMessages[li.dataset.id]; // 다른 프린터의 "열었습니다"가 남지 않게
+      $("[data-tools-status]", li).textContent = "";
+    }
     if (li && el.matches('[data-field="route"], [data-field="mediaType"]')) updatePrinterUI(li);
     if (li && el.matches('select[data-field="target"]')) {
       li.dataset.spooler = el.value;
       const name = field(li, "name");
       if (!name.value) name.value = el.value;
+      updatePrinterUI(li);
     }
     if (el.id === "language") applyLang();
     if (el.name === "preset") syncChartUI();
     changed(0);
   });
   main.addEventListener("click", (e) => {
+    const ot = e.target.closest("button.open-tools");
+    if (ot) {
+      openTools(ot.closest("li"));
+      return;
+    }
     const pn = e.target.closest("button.print-now");
     if (pn) {
       printNow(pn.closest("li"));

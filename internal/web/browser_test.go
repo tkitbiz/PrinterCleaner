@@ -496,7 +496,7 @@ func TestBrowserKeyboard(t *testing.T) {
 	p.waitSaved()
 
 	n := evalJS[int](p, `(() => {
-		const all = Array.from(document.querySelectorAll('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])'));
+		const all = Array.from(document.querySelectorAll('a[href], button, input, select, textarea, details > summary, [tabindex]:not([tabindex="-1"])'));
 		const vis = all.filter(e => !e.disabled && e.getClientRects().length > 0 && !e.closest('[hidden], dialog:not([open]), fieldset:disabled'));
 		const exp = [], seen = new Set();
 		for (const e of vis) {
@@ -638,4 +638,55 @@ func TestBrowserPrintNow(t *testing.T) {
 	if !p.truth(disabled) || p.truth(`document.querySelector("#printers li [data-print-unsupported]").hidden`) {
 		t.Error("IPP인데 인쇄 단추가 켜져 있거나 안내가 없음")
 	}
+}
+
+// T-013: 설치된 프린터는 "프린터 관리 열기"로 인쇄 기본 설정 창을 열고, 주소를 아는 프린터는 웹 페이지 링크가 보인다.
+// 창은 가짜로 연다(사용자 화면에 진짜 창을 띄우지 않는다).
+func TestBrowserPrinterTools(t *testing.T) {
+	ft := &fakeTools{}
+	p := openPageWith(t, testDir(t), "ko-KR", Options{OpenPreferences: ft.open})
+	p.waitJS(`printersLoaded`)
+	p.click("#addPrinter")
+	p.waitSaved()
+	q := func(sel string) string { return `document.querySelector("#printers li ` + sel + `")` }
+	if p.truth(q(".open-tools")+`.hidden`) || !p.truth(q(".web-page")+`.hidden`) {
+		t.Fatal("WSD 프린터: 관리 단추가 없거나 웹 페이지 링크가 보임")
+	}
+	p.click("#printers li .open-tools")
+	p.waitJS(q("[data-tools-status]") + `.textContent.includes("프린터 관리 창을 열었습니다")`)
+	if got := ft.names(); len(got) != 1 || got[0] != "거실 프린터" {
+		t.Errorf("열려고 한 프린터: %v", got)
+	}
+
+	p.choose(`#printers li select[data-field="target"]`, "Office Laser")
+	p.waitJS(`!` + q(".web-page") + `.hidden`)
+	if p.str(q("[data-tools-status]")+`.textContent`) != "" {
+		t.Error("프린터를 바꿨는데 앞 프린터의 \"열었습니다\"가 남음")
+	}
+	if h := p.str(q(".web-page") + `.href`); h != "http://192.168.0.20/" {
+		t.Errorf("TCP/IP 포트 프린터 웹 페이지: %q", h)
+	}
+	if !p.truth(q(".web-page")+`.target === "_blank"`) || !p.truth(q(".web-page")+`.rel.includes("noreferrer")`) {
+		t.Error("웹 페이지 링크가 새 탭·리퍼러 없음이 아님")
+	}
+
+	p.choose(`#printers li [data-field="route"]`, "ipp")
+	p.typeInto(`#printers li input[data-field="target"]`, "ipp://192.168.45.131/ipp/print")
+	p.waitJS(q(".web-page") + `.href === "http://192.168.45.131/"`)
+	if !p.truth(q(".open-tools") + `.hidden`) {
+		t.Error("IPP 프린터에 인쇄 기본 설정 단추가 보임")
+	}
+	p.typeInto(`#printers li input[data-field="target"]`, "ipps://[fe80::1]:631/ipp/print")
+	p.waitJS(q(".web-page") + `.href === "https://[fe80::1]/"`)
+
+	// 색상표 보는 법: 키보드로 펼친다.
+	if p.truth(`document.querySelector(".guide").open`) {
+		t.Error("보는 법이 처음부터 펼쳐져 있음")
+	}
+	p.run(chromedp.Focus(chromedp.CSS(".guide summary")), chromedp.KeyEvent(kb.Enter))
+	p.waitJS(`document.querySelector(".guide").open`)
+	if !p.truth(`document.querySelector(".guide").textContent.includes("가는 흰 줄")`) {
+		t.Error("보는 법 내용이 한국어가 아님")
+	}
+	p.shot("printer-tools")
 }

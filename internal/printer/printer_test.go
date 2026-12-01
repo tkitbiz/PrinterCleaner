@@ -94,3 +94,38 @@ func TestListDoesNotFail(t *testing.T) {
 		t.Errorf("기본 용지 %q", p)
 	}
 }
+
+// 포트 이름이 IPv4 주소일 때만 웹 페이지를 안다. WSD·USB·파일 포트나 사람이 붙인 이름은 모른다.
+func TestWebPageForPort(t *testing.T) {
+	cases := map[string]string{
+		"192.168.0.20":    "http://192.168.0.20/",
+		"IP_192.168.0.20": "http://192.168.0.20/",
+		"192.168.0.20_1":  "http://192.168.0.20/",
+		"WSD-0b1a3474-c7b3-43d3-a236-5a6b92b70250": "",
+		"USB001":        "",
+		"PORTPROMPT:":   "",
+		"nul:":          "",
+		"MyPrinterPort": "",
+		"127.0.0.1":     "",
+		"0.0.0.0":       "",
+		"":              "",
+	}
+	for port, want := range cases {
+		if got := webPageForPort(port); got != want {
+			t.Errorf("%q: %q, 기대 %q", port, got, want)
+		}
+	}
+}
+
+// 실제 PC의 목록에 포트가 담긴다.
+func TestListHasPorts(t *testing.T) {
+	list, err := List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range list {
+		if p.Port == "" {
+			t.Errorf("%s: 포트가 비었음", p.Name)
+		}
+	}
+}

@@ -42,6 +42,8 @@ type Options struct {
 	Platform     string
 	// Print는 색상표 한 장을 프린터로 보낸다(시험에서는 가짜를 넣는다).
 	Print func(ctx context.Context, req printer.Request) printer.Result
+	// OpenPreferences는 프린터 드라이버의 인쇄 기본 설정 창을 연다(시험에서는 창을 띄우지 않는 가짜를 넣는다).
+	OpenPreferences func(name string) error
 }
 
 // Server는 설정 화면 서버 하나다.
@@ -88,6 +90,9 @@ func New(store *config.Store, opt Options) (*Server, error) {
 	}
 	if opt.Print == nil {
 		opt.Print = printer.Print
+	}
+	if opt.OpenPreferences == nil {
+		opt.OpenPreferences = printer.OpenPreferences
 	}
 	cfg, res, err := store.Load()
 	if err != nil {
@@ -192,6 +197,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/estimate", s.handleEstimate)
 	mux.HandleFunc("POST /api/print", s.handlePrint)
 	mux.HandleFunc("GET /api/prints", s.handlePrints)
+	mux.HandleFunc("POST /api/printers/{id}/preferences", s.handlePreferences)
 	return s.guard(mux)
 }
 

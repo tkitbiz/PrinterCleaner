@@ -2,6 +2,8 @@
 package printer
 
 import (
+	"errors"
+	"net"
 	"os"
 	"strings"
 
@@ -12,6 +14,26 @@ import (
 type Installed struct {
 	Name    string `json:"name"`
 	Default bool   `json:"default"`
+	Port    string `json:"port"`
+	// WebPage는 프린터 웹 페이지다. 포트에서 주소를 알 수 있을 때만 있다.
+	WebPage string `json:"webPage"`
+}
+
+// ErrNotFound는 이 PC에 그 이름의 프린터가 없다는 뜻이다.
+var ErrNotFound = errors.New("the printer was not found on this computer")
+
+// webPageForPort는 포트 이름이 IPv4 주소면(표준 TCP/IP 포트: "192.168.0.20", "IP_192.168.0.20", "192.168.0.20_1")
+// 그 주소의 웹 페이지다. WSD·USB·파일 포트나 사람이 붙인 이름은 주소를 알 수 없어 빈 값이다.
+func webPageForPort(port string) string {
+	s := strings.TrimPrefix(port, "IP_")
+	if i := strings.IndexByte(s, '_'); i >= 0 {
+		s = s[:i]
+	}
+	ip := net.ParseIP(s)
+	if ip == nil || ip.To4() == nil || ip.IsUnspecified() || ip.IsLoopback() {
+		return ""
+	}
+	return "http://" + ip.String() + "/"
 }
 
 // letterRegions는 Letter 용지를 쓰는 지역이다(나머지는 A4).

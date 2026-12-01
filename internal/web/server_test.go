@@ -24,7 +24,10 @@ func testDir(t *testing.T) string {
 }
 
 func fakePrinters() ([]printer.Installed, error) {
-	return []printer.Installed{{Name: "거실 프린터", Default: true}, {Name: "Office Laser"}}, nil
+	return []printer.Installed{
+		{Name: "거실 프린터", Default: true, Port: "WSD-1234"},
+		{Name: "Office Laser", Port: "IP_192.168.0.20", WebPage: "http://192.168.0.20/"},
+	}, nil
 }
 
 func newTestServer(t *testing.T, dir string, opt Options) *Server {
@@ -40,6 +43,19 @@ func newTestServer(t *testing.T, dir string, opt Options) *Server {
 	}
 	if opt.Now == nil {
 		opt.Now = func() time.Time { return time.Date(2026, 12, 1, 10, 0, 0, 0, time.Local) }
+	}
+	// 시험은 진짜 프린터로 보내거나 진짜 창을 띄우지 않는다. 가짜를 넣지 않은 시험이 부르면 실패한다.
+	if opt.Print == nil {
+		opt.Print = func(ctx context.Context, req printer.Request) printer.Result {
+			t.Error("시험이 진짜 프린터로 보내려 함")
+			return printer.Result{Status: printer.StatusFailed}
+		}
+	}
+	if opt.OpenPreferences == nil {
+		opt.OpenPreferences = func(name string) error {
+			t.Error("시험이 진짜 창을 열려 함")
+			return nil
+		}
 	}
 	s, err := New(config.NewStore(dir), opt)
 	if err != nil {

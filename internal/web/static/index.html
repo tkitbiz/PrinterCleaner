@@ -114,6 +114,18 @@
       <img id="previewImage" alt="" data-t-alt="Color chart preview">
       <p id="estimate" class="hint" aria-live="polite"></p>
     </div>
+
+    <details class="guide">
+      <summary data-t>How to read the printed chart</summary>
+      <ul>
+        <li data-t>Healthy: every stripe is solid from top to bottom, and each color looks like its letter (C sky blue, M pink, Y yellow, K black, R red, G green, B blue).</li>
+        <li data-t>Thin white lines across a stripe: some nozzles of that color are clogged.</li>
+        <li data-t>A color is missing, faint or looks like another color: that color's nozzles are clogged, or inks have mixed in the print head.</li>
+        <li data-t>Broken or missing fine lines at the bottom: clogged nozzles of that color.</li>
+        <li data-t>What to do: run the printer's head cleaning once, print the chart again and compare. If it is not better, use a stronger cleaning. Cleaning uses a lot of ink, so go one step at a time.</li>
+        <li data-t>If colors stay wrong after cleaning, check that each ink tank or cartridge holds the right color and is not empty.</li>
+      </ul>
+    </details>
   </section>
 
   <section aria-labelledby="h-notify">
@@ -204,10 +216,14 @@
     <p class="error" data-err=".id"></p>
     <div class="row wrap">
       <button type="button" class="print-now" data-t>Print one page now</button>
+      <button type="button" class="open-tools" data-t>Open printer tools</button>
+      <a class="web-page" target="_blank" rel="noopener noreferrer" data-t>Open printer web page</a>
       <button type="button" class="remove" data-t>Remove printer</button>
     </div>
     <p class="hint" data-print-unsupported data-t>Printing with this connection method will come in a later version.</p>
     <p class="hint" data-print-status aria-live="polite"></p>
+    <p class="hint" data-tools-status aria-live="polite"></p>
+    <p class="hint" data-t>If the printed chart has thin white lines, or a color is missing or looks wrong, the nozzles are clogged. Run one step of head cleaning from the printer tools, then print the chart again to compare. Cleaning uses a lot of ink.</p>
   </li>
 </template>
 

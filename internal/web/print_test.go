@@ -154,3 +154,71 @@ func TestShutdownCancelsPrint(t *testing.T) {
 		t.Errorf("내려간 뒤 인쇄 상태 %s", st)
 	}
 }
+
+// fakeTools는 진짜 창 대신 열려고 한 프린터 이름을 기록한다.
+type fakeTools struct {
+	mu     sync.Mutex
+	opened []string
+}
+
+func (f *fakeTools) open(name string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.opened = append(f.opened, name)
+	if name == "지워진 프린터" {
+		return printer.ErrNotFound
+	}
+	return nil
+}
+
+func (f *fakeTools) names() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string{}, f.opened...)
+}
+
+// T-013: 저장된 설치 프린터의 인쇄 기본 설정 창만 연다. 없는 프린터·IPP·저장 안 된 프린터는 열지 않는다.
+func TestOpenPreferences(t *testing.T) {
+	ft := &fakeTools{}
+	s := newTestServer(t, testDir(t), Options{OpenPreferences: ft.open})
+	c := login(t, s)
+	cfg := decode[state](t, c.do("GET", "/api/state", nil, nil)).Config
+	mk := func(id string, route config.Route, target string) config.Printer {
+		p := config.NewPrinter()
+		p.ID, p.Route, p.Target = id, route, target
+		return p
+	}
+	cfg.Printers = []config.Printer{
+		mk("p1", config.RouteSpooler, "거실 프린터"),
+		mk("p2", config.RouteSpooler, "지워진 프린터"),
+		mk("p3", config.RouteIPP, "ipp://192.168.0.10/ipp/print"),
+	}
+	if code, r := saveCfg(t, c, cfg, ""); code != 200 || r.Status != "saved" {
+		t.Fatalf("저장: %d %+v", code, r)
+	}
+	cases := []struct {
+		id     string
+		code   int
+		status string
+	}{
+		{"p1", http.StatusOK, "opened"},
+		{"p2", http.StatusNotFound, "notFound"},
+		{"p3", http.StatusBadRequest, "unsupported"},
+		{"nope", http.StatusNotFound, "notSaved"},
+	}
+	for _, k := range cases {
+		w := c.do("POST", "/api/printers/"+k.id+"/preferences", nil, nil)
+		if got := decode[map[string]string](t, w)["status"]; w.Code != k.code || got != k.status {
+			t.Errorf("%s: %d %s, 기대 %d %s", k.id, w.Code, got, k.code, k.status)
+		}
+	}
+	if got := ft.names(); len(got) != 2 || got[0] != "거실 프린터" || got[1] != "지워진 프린터" {
+		t.Errorf("열려고 한 프린터: %v", got)
+	}
+	// 다른 사이트에서 부르면 열지 않는다(Origin 검사).
+	before := len(ft.names())
+	c.do("POST", "/api/printers/p1/preferences", nil, map[string]string{"Origin": "http://evil.example"})
+	if len(ft.names()) != before {
+		t.Error("다른 사이트의 요청으로 창을 엶")
+	}
+}
