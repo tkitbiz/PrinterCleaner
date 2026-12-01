@@ -6,3 +6,6 @@
 *.go text eol=lf
 go.mod text eol=lf
 go.sum text eol=lf
+
+# 실행 파일에 넣는 화면 파일은 어느 OS에서 빌드해도 같은 내용이 되게
+internal/web/static/* text eol=lf

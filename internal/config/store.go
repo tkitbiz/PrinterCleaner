@@ -193,6 +193,41 @@ func (s *Store) Save(cfg Config) error {
 	return nil
 }
 
+// Changed는 마지막으로 읽거나 쓴 뒤 다른 프로그램이 파일을 바꿨는지다.
+// 밖에서 지워진 것은 잃을 내용이 없으므로 바뀐 것으로 보지 않는다(Save가 다시 만든다).
+func (s *Store) Changed() (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cur, err := os.ReadFile(s.Path())
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return !bytes.Equal(cur, s.known), nil
+}
+
+// Overwrite는 다른 프로그램이 바꾼 파일을 사용자가 고른 cfg로 덮어쓴다.
+// 덮어쓴 내용은 직전 사본(.bak)으로 남는다.
+func (s *Store) Overwrite(cfg Config) error {
+	s.mu.Lock()
+	if s.readOnly {
+		s.mu.Unlock()
+		return ErrReadOnly
+	}
+	cur, err := os.ReadFile(s.Path())
+	switch {
+	case err == nil:
+		s.known = cur
+	case !errors.Is(err, os.ErrNotExist):
+		s.mu.Unlock()
+		return err
+	}
+	s.mu.Unlock()
+	return s.Save(cfg)
+}
+
 func (s *Store) writeConfig(cfg Config) error {
 	data := encode(cfg)
 	if err := s.writeFile(s.Path(), data, "main"); err != nil {

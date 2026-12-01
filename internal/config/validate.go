@@ -70,11 +70,14 @@ const (
 	CodeVersion  = "version"   // 형식 버전이 이 프로그램과 맞지 않는다
 )
 
-// FieldError는 항목 하나의 문제다. Message는 영어 원문이다.
+// FieldError는 항목 하나의 문제다. Message는 영어 원문이고,
+// 화면은 Format을 번역한 뒤 Args를 채워 보인다.
 type FieldError struct {
 	Field   string `json:"field"` // 예: "schedule.intervalDays", "printers[0].target"
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	Format  string `json:"format"`
+	Args    []any  `json:"args"`
 }
 
 // ValidationError는 검증에서 찾은 문제 전부다. 첫 문제에서 멈추지 않고 모두 모은다.
@@ -93,7 +96,10 @@ func (e *ValidationError) Error() string {
 type checker struct{ errs []FieldError }
 
 func (c *checker) add(field, code, format string, args ...any) {
-	c.errs = append(c.errs, FieldError{Field: field, Code: code, Message: fmt.Sprintf(format, args...)})
+	if args == nil {
+		args = []any{}
+	}
+	c.errs = append(c.errs, FieldError{Field: field, Code: code, Message: fmt.Sprintf(format, args...), Format: format, Args: args})
 }
 
 func (c *checker) intRange(field string, v, lo, hi int) {

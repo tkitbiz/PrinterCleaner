@@ -1,0 +1,276 @@
+// Package web은 설정 화면 서버다. 화면 파일(HTML/CSS/JS)은 실행 파일에 들어 있다.
+//
+// 데스크톱에서는 이 PC 안(127.0.0.1)의 임의 포트에만 연다. 주소에 든 일회용 토큰을 처음 열 때 쿠키로 바꾸고,
+// 그 쿠키가 없는 요청은 거부한다. Host·Origin 머리글도 확인해 다른 사이트가 이 서버를 부르지 못하게 한다.
+package web
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"embed"
+	"encoding/hex"
+	"errors"
+	"io/fs"
+	"net"
+	"net/http"
+	"runtime"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/tkitbiz/PrinterCleaner/internal/config"
+	"github.com/tkitbiz/PrinterCleaner/internal/printer"
+)
+
+//go:embed static
+var staticFiles embed.FS
+
+// DefaultIdleTimeout은 화면이 닫힌 뒤(마지막 요청 뒤) 서버를 내리기까지의 시간이다.
+// 열려 있는 화면은 30초마다 신호를 보내므로, 백그라운드 탭에서 타이머가 1분 간격으로 늦춰져도 넉넉하다.
+const DefaultIdleTimeout = 3 * time.Minute
+
+// 쿠키는 포트를 가리지 않으므로 포트를 이름에 넣는다(설정 화면 서버가 둘 떠도 서로의 쿠키를 덮지 않게).
+const cookiePrefix = "pc_session_"
+
+// Options는 서버가 바깥에 기대는 것이다. 비워 두면 실제 PC의 값을 쓴다(시험에서는 바꿔 넣는다).
+type Options struct {
+	IdleTimeout  time.Duration
+	Printers     func() ([]printer.Installed, error)
+	DefaultPaper func() config.PaperSize
+	Now          func() time.Time
+	Platform     string
+}
+
+// Server는 설정 화면 서버 하나다.
+type Server struct {
+	store   *config.Store
+	opt     Options
+	ln      net.Listener
+	addr    string
+	cookie  string
+	token   string
+	session string
+
+	saveMu sync.Mutex // 저장은 한 번에 하나씩
+
+	mu        sync.Mutex
+	tokenUsed bool
+	saved     config.Config // 마지막으로 읽거나 저장한 설정
+	notice    *notice       // 아직 화면에 알리지 않은 읽기 결과
+	lastSeen  time.Time
+}
+
+// New는 설정을 읽고 127.0.0.1의 임의 포트를 연다. 요청은 Run이 받는다.
+func New(store *config.Store, opt Options) (*Server, error) {
+	if opt.IdleTimeout <= 0 {
+		opt.IdleTimeout = DefaultIdleTimeout
+	}
+	if opt.Printers == nil {
+		opt.Printers = printer.List
+	}
+	if opt.DefaultPaper == nil {
+		opt.DefaultPaper = printer.DefaultPaper
+	}
+	if opt.Now == nil {
+		opt.Now = time.Now
+	}
+	if opt.Platform == "" {
+		opt.Platform = runtime.GOOS
+	}
+	cfg, res, err := store.Load()
+	if err != nil {
+		return nil, err
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+	s := &Server{
+		store:    store,
+		opt:      opt,
+		ln:       ln,
+		addr:     ln.Addr().String(),
+		cookie:   cookiePrefix + strconv.Itoa(ln.Addr().(*net.TCPAddr).Port),
+		token:    randomHex(),
+		session:  randomHex(),
+		saved:    cfg,
+		notice:   noticeFrom(res),
+		lastSeen: opt.Now(),
+	}
+	return s, nil
+}
+
+// URL은 화면을 여는 주소다. 토큰은 한 번만 쓸 수 있다.
+func (s *Server) URL() string { return "http://" + s.addr + "/?token=" + s.token }
+
+// Run은 ctx가 끝나거나 화면이 IdleTimeout 동안 아무 요청도 보내지 않으면 서버를 내리고 돌아온다.
+func (s *Server) Run(ctx context.Context) error {
+	srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	errc := make(chan error, 1)
+	go func() { errc <- srv.Serve(s.ln) }()
+
+	tick := time.NewTicker(min(s.opt.IdleTimeout/4, time.Second))
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return shutdown(srv)
+		case err := <-errc:
+			if errors.Is(err, http.ErrServerClosed) {
+				return nil
+			}
+			return err
+		case <-tick.C:
+			if s.idle() {
+				return shutdown(srv)
+			}
+		}
+	}
+}
+
+// shutdown은 처리 중인 요청을 1초까지 기다린 뒤 서버를 닫는다.
+// 브라우저가 미리 열어 둔 빈 연결까지 기다리면 내려가는 데 5초가 걸린다.
+func shutdown(srv *http.Server) error {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := srv.Shutdown(ctx); errors.Is(err, context.DeadlineExceeded) {
+		return srv.Close()
+	} else {
+		return err
+	}
+}
+
+func (s *Server) idle() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.opt.Now().Sub(s.lastSeen) >= s.opt.IdleTimeout
+}
+
+func (s *Server) touch() {
+	s.mu.Lock()
+	s.lastSeen = s.opt.Now()
+	s.mu.Unlock()
+}
+
+// Handler는 서버의 요청 처리기다. 모든 요청이 guard를 지난다.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	static, _ := fs.Sub(staticFiles, "static")
+	mux.HandleFunc("GET /{$}", s.handleIndex)
+	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
+	mux.HandleFunc("GET /api/state", s.handleState)
+	mux.HandleFunc("PUT /api/config", s.handleSave)
+	mux.HandleFunc("POST /api/reload", s.handleReload)
+	mux.HandleFunc("GET /api/ping", s.handlePing)
+	mux.HandleFunc("GET /api/printers", s.handlePrinters)
+	mux.HandleFunc("GET /api/chart.png", s.handleChartPNG)
+	mux.HandleFunc("GET /api/chart.pdf", s.handleChartPDF)
+	mux.HandleFunc("GET /api/estimate", s.handleEstimate)
+	return s.guard(mux)
+}
+
+const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; " +
+	"form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
+
+func (s *Server) guard(next http.Handler) http.Handler {
+	_, port, _ := net.SplitHostPort(s.addr)
+	hosts := map[string]bool{s.addr: true, "localhost:" + port: true}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", csp)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Cache-Control", "no-store")
+
+		// 다른 이름으로 이 포트를 부르는 것(DNS 리바인딩)을 막는다.
+		if !hosts[r.Host] {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		if r.URL.Path == "/" && r.URL.Query().Has("token") {
+			s.exchangeToken(w, r)
+			return
+		}
+		if !s.authorized(r) {
+			deny(w)
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			if o := r.Header.Get("Origin"); !hosts[trimScheme(o)] {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+		}
+		s.touch()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// exchangeToken은 주소의 일회용 토큰을 세션 쿠키로 바꾸고 토큰 없는 주소로 보낸다(주소창·기록에 토큰이 남지 않게).
+func (s *Server) exchangeToken(w http.ResponseWriter, r *http.Request) {
+	given := r.URL.Query().Get("token")
+	s.mu.Lock()
+	ok := !s.tokenUsed && subtle.ConstantTimeCompare([]byte(given), []byte(s.token)) == 1
+	if ok {
+		s.tokenUsed = true
+	}
+	s.mu.Unlock()
+	if !ok {
+		if s.authorized(r) {
+			http.Redirect(w, r, "/", http.StatusSeeOther)
+			return
+		}
+		deny(w)
+		return
+	}
+	s.touch()
+	http.SetCookie(w, &http.Cookie{
+		Name: s.cookie, Value: s.session, Path: "/",
+		HttpOnly: true, SameSite: http.SameSiteStrictMode,
+	})
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func (s *Server) authorized(r *http.Request) bool {
+	c, err := r.Cookie(s.cookie)
+	return err == nil && subtle.ConstantTimeCompare([]byte(c.Value), []byte(s.session)) == 1
+}
+
+func deny(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusForbidden)
+	w.Write([]byte(deniedPage))
+}
+
+// deniedPage는 토큰이 없거나 이미 쓴 주소로 열었을 때의 안내다. 화면 문구 파일을 읽기 전이라 두 언어를 함께 쓴다.
+const deniedPage = `<!doctype html><html><head><meta charset="utf-8"><title>PrinterCleaner</title></head><body>
+<p>This settings link has expired. Open the settings again from PrinterCleaner.</p>
+<p lang="ko">이 설정 주소는 만료되었습니다. PrinterCleaner에서 설정을 다시 여세요.</p>
+</body></html>`
+
+func trimScheme(origin string) string {
+	const p = "http://"
+	if len(origin) > len(p) && origin[:len(p)] == p {
+		return origin[len(p):]
+	}
+	return ""
+}
+
+func randomHex() string {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		panic(err) // 운영체제 난수를 못 얻으면 안전하게 열 수 없다
+	}
+	return hex.EncodeToString(b)
+}
+
+func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
+	data, err := staticFiles.ReadFile("static/index.html")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(data)
+}

@@ -1,0 +1,102 @@
+/* 크기는 모두 rem·em이라 화면 배율과 브라우저 글자 크기를 따른다. */
+:root {
+  color-scheme: light dark;
+  --fg: #1d1d1f;
+  --muted: #5f6368;
+  --bg: #ffffff;
+  --card: #f6f7f9;
+  --line: #d0d4da;
+  --accent: #0b61d8;
+  --error: #b3261e;
+  --notice: #fff4ce;
+  --notice-line: #e0b400;
+  font-family: system-ui, -apple-system, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  font-size: 100%;
+  line-height: 1.5;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #e8eaed;
+    --muted: #a8adb3;
+    --bg: #1b1c1e;
+    --card: #26282b;
+    --line: #44474c;
+    --accent: #8ab4f8;
+    --error: #f28b82;
+    --notice: #3d3415;
+    --notice-line: #b38f00;
+  }
+}
+
+* { box-sizing: border-box; }
+
+/* 위에 붙어 있는 제목 줄이 키보드로 옮겨 간 칸을 가리지 않게 */
+html { scroll-padding-top: 5.5rem; }
+
+body {
+  margin: 0 auto;
+  max-width: 46rem;
+  padding: 1rem 1.25rem 3rem;
+  color: var(--fg);
+  background: var(--bg);
+}
+
+h1 { font-size: 1.5rem; margin: 0.5rem 0 0.25rem; }
+h2 { font-size: 1.2rem; margin: 2rem 0 0.75rem; padding-bottom: 0.25rem; border-bottom: 1px solid var(--line); }
+
+.top { position: sticky; top: 0; background: var(--bg); padding-bottom: 0.25rem; z-index: 1; }
+#status { margin: 0; min-height: 1.5em; color: var(--muted); }
+
+.field { margin: 0 0 1rem; }
+fieldset.field { border: 0; padding: 0; min-width: 0; }
+legend, .field > label { display: block; font-weight: 600; margin-bottom: 0.25rem; padding: 0; }
+.choice { display: block; margin: 0.25rem 0; }
+.row { display: flex; align-items: center; gap: 0.5rem 0.75rem; }
+.wrap { flex-wrap: wrap; }
+.row > .field { margin-bottom: 0.5rem; }
+.hint { color: var(--muted); margin: 0.25rem 0; font-size: 0.95rem; }
+.error { color: var(--error); margin: 0.25rem 0 0; font-size: 0.95rem; }
+.error:empty { display: none; }
+
+input, select, button { font: inherit; color: inherit; }
+input[type="text"], input[type="number"], input[type="time"], input[type="date"], select {
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.3rem;
+  background: var(--bg);
+  max-width: 100%;
+}
+input[type="text"] { width: 100%; }
+input[type="number"] { width: 7em; }
+input[type="checkbox"], input[type="radio"] { width: 1.1em; height: 1.1em; vertical-align: -0.15em; }
+input[type="color"] { width: 3rem; height: 2rem; padding: 0.1rem; border: 1px solid var(--line); border-radius: 0.3rem; background: var(--bg); }
+[aria-invalid="true"] { border-color: var(--error); outline: 1px solid var(--error); }
+
+button {
+  padding: 0.35rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 0.3rem;
+  background: var(--card);
+  cursor: pointer;
+}
+button:disabled { opacity: 0.5; cursor: default; }
+button.danger { border-color: var(--error); color: var(--error); }
+:focus-visible { outline: 0.15rem solid var(--accent); outline-offset: 0.15rem; }
+
+.cards, .plain { list-style: none; padding: 0; margin: 0 0 0.75rem; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 0.5rem; padding: 1rem; margin-bottom: 0.75rem; }
+.color { display: flex; align-items: center; gap: 0.25rem; flex-wrap: wrap; }
+.color .remove { padding: 0.2rem 0.6rem; }
+
+.notice { background: var(--notice); border: 1px solid var(--notice-line); border-radius: 0.5rem; padding: 0.75rem 1rem; margin: 0.75rem 0; }
+.notice p { margin: 0 0 0.5rem; overflow-wrap: anywhere; }
+
+.preview img { display: block; width: 100%; max-width: 24rem; height: auto; margin: 0.75rem 0 0.25rem; border: 1px solid var(--line); background: #fff; }
+.preview .row { flex-wrap: wrap; }
+#configPath { overflow-wrap: anywhere; }
+
+dialog { border: 1px solid var(--line); border-radius: 0.5rem; padding: 1rem 1.25rem; color: var(--fg); background: var(--bg); max-width: min(28rem, 90vw); }
+dialog::backdrop { background: rgb(0 0 0 / 0.35); }
+
+[hidden] { display: none !important; }

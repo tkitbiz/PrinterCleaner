@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-t>PrinterCleaner settings</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/i18n.js" defer></script>
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <h1 data-t>PrinterCleaner settings</h1>
+  <p id="status" role="status" aria-live="polite"></p>
+</header>
+
+<div id="notices"></div>
+
+<main id="main" hidden>
+  <section aria-labelledby="h-schedule">
+    <h2 id="h-schedule" data-t>Schedule</h2>
+    <div class="field">
+      <label for="intervalDays" data-t>Print every (days)</label>
+      <input id="intervalDays" type="number" inputmode="numeric" data-path="schedule.intervalDays" data-int>
+      <p class="error" id="err-intervalDays" data-err="schedule.intervalDays"></p>
+    </div>
+    <div class="field">
+      <label for="printTime" data-t>Print at</label>
+      <input id="printTime" type="time" data-path="schedule.printTime">
+      <p class="error" id="err-printTime" data-err="schedule.printTime"></p>
+    </div>
+    <fieldset class="field">
+      <legend data-t>Allowed hours</legend>
+      <p class="hint" data-t>PrinterCleaner prints only between these times.</p>
+      <div class="row">
+        <label for="windowStart" data-t>From</label>
+        <input id="windowStart" type="time" data-path="schedule.window.start">
+        <label for="windowEnd" data-t>To</label>
+        <input id="windowEnd" type="time" data-path="schedule.window.end">
+      </div>
+      <p class="error" id="err-windowStart" data-err="schedule.window.start"></p>
+      <p class="error" id="err-windowEnd" data-err="schedule.window.end"></p>
+      <p class="error" id="err-window" data-err="schedule.window"></p>
+    </fieldset>
+    <fieldset class="field">
+      <legend data-t>Days</legend>
+      <div class="row wrap" id="weekdays">
+        <label><input type="checkbox" value="mon"> <span data-t>Mon</span></label>
+        <label><input type="checkbox" value="tue"> <span data-t>Tue</span></label>
+        <label><input type="checkbox" value="wed"> <span data-t>Wed</span></label>
+        <label><input type="checkbox" value="thu"> <span data-t>Thu</span></label>
+        <label><input type="checkbox" value="fri"> <span data-t>Fri</span></label>
+        <label><input type="checkbox" value="sat"> <span data-t>Sat</span></label>
+        <label><input type="checkbox" value="sun"> <span data-t>Sun</span></label>
+      </div>
+      <p class="error" id="err-weekdays" data-err="schedule.weekdays"></p>
+    </fieldset>
+    <fieldset class="field">
+      <legend data-t>If a print was missed</legend>
+      <label class="choice"><input type="radio" name="missed" value="asap" data-path="schedule.missed"> <span data-t>Print as soon as possible within the allowed hours</span></label>
+      <label class="choice"><input type="radio" name="missed" value="skip" data-path="schedule.missed"> <span data-t>Skip it and wait for the next one</span></label>
+    </fieldset>
+    <div class="field">
+      <label for="pausedUntil" data-t>Pause until</label>
+      <div class="row">
+        <input id="pausedUntil" type="date" data-path="schedule.pausedUntil">
+        <button type="button" id="clearPause" data-t>Do not pause</button>
+      </div>
+      <p class="error" id="err-pausedUntil" data-err="schedule.pausedUntil"></p>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-printers">
+    <h2 id="h-printers" data-t>Printers</h2>
+    <p id="noPrinters" class="hint" data-t>No printer yet. Add the printer you want to keep healthy.</p>
+    <ul id="printers" class="cards"></ul>
+    <button type="button" id="addPrinter" data-t>Add printer</button>
+  </section>
+
+  <section aria-labelledby="h-chart">
+    <h2 id="h-chart" data-t>Color chart</h2>
+    <fieldset class="field">
+      <legend data-t>Colors</legend>
+      <label class="choice"><input type="radio" name="preset" value="color" data-path="chart.preset"> <span data-t>Color and black</span></label>
+      <label class="choice"><input type="radio" name="preset" value="mono" data-path="chart.preset"> <span data-t>Black only</span></label>
+    </fieldset>
+    <fieldset class="field">
+      <legend data-t>Ink use</legend>
+      <label class="choice"><input type="radio" name="inkUsage" value="light" data-path="chart.inkUsage"> <span data-t>Light (about 5% of the page)</span></label>
+      <label class="choice"><input type="radio" name="inkUsage" value="normal" data-path="chart.inkUsage"> <span data-t>Normal (about 10% of the page)</span></label>
+      <label class="choice"><input type="radio" name="inkUsage" value="heavy" data-path="chart.inkUsage"> <span data-t>Heavy (about 20% of the page)</span></label>
+    </fieldset>
+    <div class="field">
+      <label class="choice"><input type="checkbox" id="diagnosticLines" data-path="chart.diagnosticLines"> <span data-t>Print fine lines for checking clogged nozzles</span></label>
+      <label class="choice"><input type="checkbox" id="dateLabel" data-path="chart.dateLabel"> <span data-t>Print the date</span></label>
+    </div>
+    <fieldset class="field" id="extraColorsBox">
+      <legend data-t>Extra colors</legend>
+      <p class="hint" data-t>Add colors your printer has special inks for. Used only in the color chart.</p>
+      <ul id="extraColors" class="row wrap plain"></ul>
+      <button type="button" id="addColor" data-t>Add color</button>
+      <p class="error" id="err-extraColors" data-err="chart.extraColors"></p>
+    </fieldset>
+
+    <div class="preview">
+      <div class="row">
+        <label for="previewPaper" data-t>Preview paper</label>
+        <select id="previewPaper">
+          <option value="a4">A4</option>
+          <option value="letter">Letter</option>
+        </select>
+        <a id="savePdf" href="#" download="printercleaner-chart.pdf" data-t>Save as PDF</a>
+      </div>
+      <img id="previewImage" alt="" data-t-alt="Color chart preview">
+      <p id="estimate" class="hint" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-notify">
+    <h2 id="h-notify" data-t>Notifications and history</h2>
+    <div class="field">
+      <label for="failureThreshold" data-t>Tell me after this many failed prints in a row</label>
+      <input id="failureThreshold" type="number" inputmode="numeric" data-path="notify.failureThreshold" data-int>
+      <p class="error" id="err-failureThreshold" data-err="notify.failureThreshold"></p>
+    </div>
+    <div class="field">
+      <label for="historyKeep" data-t>Keep this many past prints in the history</label>
+      <input id="historyKeep" type="number" inputmode="numeric" data-path="history.keep" data-int>
+      <p class="error" id="err-historyKeep" data-err="history.keep"></p>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-general">
+    <h2 id="h-general" data-t>General</h2>
+    <div class="field">
+      <label for="language" data-t>Language</label>
+      <select id="language" data-path="general.language">
+        <option value="auto" data-t>System language</option>
+        <option value="en" lang="en">English</option>
+        <option value="ko" lang="ko">한국어</option>
+      </select>
+    </div>
+    <div class="field">
+      <label class="choice"><input type="checkbox" id="autoPrint" data-path="general.autoPrint"> <span data-t>Print automatically</span></label>
+      <label class="choice" id="startAtLoginBox"><input type="checkbox" id="startAtLogin" data-path="general.startAtLogin"> <span data-t>Start when I sign in</span></label>
+    </div>
+    <p class="hint"><span data-t>Settings file:</span> <span id="configPath"></span></p>
+  </section>
+
+  <p class="error" id="otherErrors"></p>
+</main>
+
+<template id="printerTemplate">
+  <li class="card">
+    <div class="field">
+      <label data-for="name" data-t>Name</label>
+      <input type="text" data-field="name" autocomplete="off">
+    </div>
+    <div class="field">
+      <label data-for="route" data-t>How to reach it</label>
+      <select data-field="route">
+        <option value="spooler" data-t>Printer installed on this computer</option>
+        <option value="cups" data-t>CUPS queue</option>
+        <option value="ipp" data-t>Network printer address (IPP)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label data-for="target" data-t>Printer</label>
+      <select data-field="target" data-route="spooler"></select>
+      <input type="text" data-field="target" data-route="other" autocomplete="off" spellcheck="false">
+      <p class="hint" data-route="ipp" data-t>Example: ipp://192.168.0.10/ipp/print</p>
+      <p class="error" data-err=".target"></p>
+    </div>
+    <div class="row wrap">
+      <div class="field">
+        <label data-for="paperSize" data-t>Paper size</label>
+        <select data-field="paperSize">
+          <option value="auto"></option>
+          <option value="a4">A4</option>
+          <option value="letter">Letter</option>
+        </select>
+      </div>
+      <div class="field">
+        <label data-for="mediaType" data-t>Paper type</label>
+        <select data-field="mediaType">
+          <option value="plain" data-t>Plain paper</option>
+          <option value="photo" data-t>Photo paper</option>
+        </select>
+      </div>
+      <div class="field">
+        <label data-for="quality" data-t>Quality</label>
+        <select data-field="quality">
+          <option value="normal" data-t>Normal</option>
+          <option value="high" data-t>High</option>
+        </select>
+      </div>
+    </div>
+    <p class="hint" data-show="photo" data-t>Photo paper mode uses much more ink. Use it only with photo paper loaded.</p>
+    <div class="field">
+      <label data-for="queueTimeoutMinutes" data-t>Cancel the print if it waits longer than (minutes)</label>
+      <input type="number" inputmode="numeric" data-field="queueTimeoutMinutes" data-int>
+      <p class="error" data-err=".queueTimeoutMinutes"></p>
+    </div>
+    <p class="error" data-err=".id"></p>
+    <button type="button" class="remove" data-t>Remove printer</button>
+  </li>
+</template>
+
+<template id="colorTemplate">
+  <li class="color">
+    <input type="color" data-t-aria-label="Extra color">
+    <button type="button" class="remove" data-t-aria-label="Remove this color">×</button>
+    <p class="error"></p>
+  </li>
+</template>
+
+<dialog id="confirmRemove" aria-labelledby="confirmText">
+  <p id="confirmText" data-t>Remove this printer? Its settings will be deleted.</p>
+  <div class="row">
+    <button type="button" data-close="cancel" data-t>Cancel</button>
+    <button type="button" data-close="remove" class="danger" data-t>Remove</button>
+  </div>
+</dialog>
+</body>
+</html>

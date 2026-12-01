@@ -1,0 +1,20 @@
+package main
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+)
+
+// 모르는 명령이나 잘못된 옵션이면 사용법을 보이고 2로 끝난다(서버를 띄우지 않는다).
+func TestRunRejectsBadArguments(t *testing.T) {
+	for _, args := range [][]string{nil, {"print"}, {"settings", "-unknown"}} {
+		var out, errOut bytes.Buffer
+		if code := run(args, &out, &errOut); code != 2 {
+			t.Errorf("%v: 종료 코드 %d", args, code)
+		}
+		if out.Len() != 0 || !strings.Contains(errOut.String(), "settings") {
+			t.Errorf("%v: 출력 %q / %q", args, out.String(), errOut.String())
+		}
+	}
+}
