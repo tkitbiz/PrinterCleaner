@@ -2,4 +2,4 @@
 package version
 
 // Version은 "주.부.수"(시험판은 뒤에 -preview.N)다.
-const Version = "0.0.0-dev"
+const Version = "0.1.0-preview.1"
