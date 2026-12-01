@@ -16,6 +16,7 @@ import (
 
 	"github.com/tkitbiz/PrinterCleaner/internal/config"
 	"github.com/tkitbiz/PrinterCleaner/internal/printer"
+	"github.com/tkitbiz/PrinterCleaner/internal/version"
 )
 
 func testDir(t *testing.T) string {
@@ -421,5 +422,14 @@ func TestOnSavedAndPendingLoad(t *testing.T) {
 	saveCfg(t, c, st.Config, "")
 	if saved != 1 {
 		t.Errorf("OnSaved %d번", saved)
+	}
+}
+
+// 설정 화면은 버전을 보인다.
+func TestStateHasVersion(t *testing.T) {
+	s := newTestServer(t, testDir(t), Options{})
+	c := login(t, s)
+	if v := decode[state](t, c.do("GET", "/api/state", nil, nil)).Version; v == "" || v != version.Version {
+		t.Errorf("버전 %q", v)
 	}
 }

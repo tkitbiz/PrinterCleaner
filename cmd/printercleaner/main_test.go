@@ -18,3 +18,11 @@ func TestRunRejectsBadArguments(t *testing.T) {
 		}
 	}
 }
+
+// -version은 버전만 쓰고 끝난다(상주하지 않는다).
+func TestRunVersion(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if code := run([]string{"-version"}, &out, &errOut); code != 0 || !strings.HasPrefix(out.String(), "PrinterCleaner ") {
+		t.Errorf("종료 코드 %d, 출력 %q", code, out.String())
+	}
+}

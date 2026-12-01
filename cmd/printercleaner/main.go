@@ -12,6 +12,7 @@ import (
 
 	"github.com/tkitbiz/PrinterCleaner/internal/app"
 	"github.com/tkitbiz/PrinterCleaner/internal/config"
+	"github.com/tkitbiz/PrinterCleaner/internal/version"
 )
 
 const usage = `Usage:
@@ -36,8 +37,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 	noBrowser := fs.Bool("no-browser", false, "print the settings address instead of opening the browser")
 	dir := fs.String("config-dir", "", "folder of the settings file (default: the user's settings folder)")
 	autostart := fs.Bool("autostart", false, "started at sign-in (do not open any window)")
+	showVersion := fs.Bool("version", false, "print the version and exit")
 	if err := fs.Parse(args); err != nil {
 		return 2
+	}
+	if *showVersion {
+		fmt.Fprintln(stdout, "PrinterCleaner", version.Version)
+		return 0
 	}
 	if fs.NArg() > 0 {
 		fmt.Fprint(stderr, usage)

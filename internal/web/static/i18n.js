@@ -132,6 +132,7 @@ window.I18N = {
     "Print automatically": "자동으로 인쇄",
     "Start when I sign in": "로그인할 때 시작",
     "Settings file:": "설정 파일:",
+    "Version %s": "버전 %s",
 
     // 상태·알림
     "Changes are saved automatically.": "바꾼 내용은 자동으로 저장됩니다.",

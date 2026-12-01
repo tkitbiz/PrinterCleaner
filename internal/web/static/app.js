@@ -78,6 +78,7 @@ function applyLang() {
   renderEstimate();
   renderPrints();
   renderHistory();
+  $("#versionLine").textContent = t("Version %s", [state.version]);
 }
 
 // ── 상태 줄·알림 ──

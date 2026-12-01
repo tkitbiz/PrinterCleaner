@@ -11,6 +11,7 @@ import (
 	"github.com/tkitbiz/PrinterCleaner/internal/chart"
 	"github.com/tkitbiz/PrinterCleaner/internal/config"
 	"github.com/tkitbiz/PrinterCleaner/internal/printer"
+	"github.com/tkitbiz/PrinterCleaner/internal/version"
 )
 
 // PreviewDPI는 미리보기 해상도다. 100dpi에서는 진단 선(0.1mm·0.5mm 간격)이 뭉쳐 보인다.
@@ -51,6 +52,7 @@ type state struct {
 	ConfigPath   string           `json:"configPath"`
 	DefaultPaper config.PaperSize `json:"defaultPaper"`
 	Platform     string           `json:"platform"`
+	Version      string           `json:"version"`
 	Limits       limits           `json:"limits"`
 }
 
@@ -67,6 +69,7 @@ func (s *Server) state() state {
 		ConfigPath:   s.store.Path(),
 		DefaultPaper: s.opt.DefaultPaper(),
 		Platform:     s.opt.Platform,
+		Version:      version.Version,
 		Limits: limits{
 			IntervalDays:     [2]int{config.MinIntervalDays, config.MaxIntervalDays},
 			QueueTimeout:     [2]int{config.MinQueueTimeout, config.MaxQueueTimeout},
