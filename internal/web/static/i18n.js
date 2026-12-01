@@ -55,7 +55,7 @@ window.I18N = {
     "Remove printer": "프린터 삭제",
     "Open printer tools": "프린터 관리 열기",
     "Open printer web page": "프린터 웹 페이지 열기",
-    "If the printed chart has thin white lines, or a color is missing or looks wrong, the nozzles are clogged. Run one step of head cleaning from the printer tools, then print the chart again to compare. Cleaning uses a lot of ink.": "인쇄된 색상표에 가는 흰 줄이 있거나, 색이 빠지거나 다르게 나오면 노즐이 막힌 것입니다. 프린터 관리에서 헤드 청소를 한 단계 하고, 색상표를 다시 인쇄해 비교하세요. 청소는 잉크를 많이 씁니다.",
+    "If the printed chart has thin white lines, or a color is missing or looks wrong, the nozzles are clogged. Run one step of head cleaning from the printer tools or the printer web page, then print the chart again to compare. Cleaning uses a lot of ink.": "인쇄된 색상표에 가는 흰 줄이 있거나, 색이 빠지거나 다르게 나오면 노즐이 막힌 것입니다. 프린터 관리 창이나 프린터 웹 페이지에서 헤드 청소를 한 단계 하고, 색상표를 다시 인쇄해 비교하세요. 청소는 잉크를 많이 씁니다.",
     "The printer tools window has opened. If you do not see it, look for it on the taskbar.": "프린터 관리 창을 열었습니다. 보이지 않으면 작업 표시줄에서 찾아보세요.",
     "This printer was not found on this computer.": "이 컴퓨터에서 이 프린터를 찾을 수 없습니다.",
     "Could not open the printer tools: %s": "프린터 관리를 열지 못했습니다: %s",

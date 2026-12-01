@@ -660,6 +660,10 @@ func TestBrowserPrinterTools(t *testing.T) {
 	if p.truth(q(".open-tools")+`.hidden`) || !p.truth(q(".web-page")+`.hidden`) {
 		t.Fatal("WSD 프린터: 관리 단추가 없거나 웹 페이지 링크가 보임")
 	}
+	// 청소 안내는 관리 창과 웹 페이지를 모두 가리킨다(드라이버 창에 청소가 없는 프린터가 있다).
+	if s := p.str(`document.querySelector("#printers li > p.hint:last-of-type").textContent`); !strings.Contains(s, "프린터 관리 창이나 프린터 웹 페이지에서 헤드 청소") {
+		t.Errorf("청소 안내: %q", s)
+	}
 	p.click("#printers li .open-tools")
 	p.waitJS(q("[data-tools-status]") + `.textContent.includes("프린터 관리 창을 열었습니다")`)
 	if got := ft.names(); len(got) != 1 || got[0] != "거실 프린터" {
