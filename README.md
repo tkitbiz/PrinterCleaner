@@ -47,7 +47,7 @@ Nothing else needs to be installed. PrinterCleaner starts again when you sign in
   - Color chart: color or black only, ink use, extra colors for printers with special inks, and a preview you can save as PDF.
   - History: recent prints and their results.
 - **If a print keeps failing** (two times in a row by default), you get a Windows notification. Until that printer prints again, the icon shows a red mark, and the tooltip, the top of the menu and the printer's card in the settings say how many times it failed.
-- **Reading the chart.** Solid stripes in the right colors mean the nozzles are fine. Thin white lines across a stripe, or a missing or wrong color, mean clogged nozzles: run your printer's head cleaning (**Open printer tools** on the printer card opens the driver's settings, where many printers have a maintenance tab), then print the chart again to compare. The settings page explains this in more detail.
+- **Reading the chart.** Solid stripes in the right colors mean the nozzles are fine. Thin white lines across a stripe, or a missing or wrong color, mean clogged nozzles: run your printer's head cleaning (**Open printer tools** on the printer card opens the driver's settings, where many printers have a maintenance tab; for a network printer, **Open printer web page** opens the printer's own page, which may also offer cleaning), then print the chart again to compare. The settings page explains this in more detail.
 
 Your settings and history are in `%APPDATA%\PrinterCleaner`.
 

@@ -117,6 +117,36 @@ func TestWebPageForPort(t *testing.T) {
 	}
 }
 
+// 프린터가 알린 웹 주소는 그 프린터의 IPv4 주소를 가리킬 때만 쓰고, 아니면 IPv4 주소로 만든다.
+func TestWebPageForDevice(t *testing.T) {
+	ip := []string{"192.168.45.131"}
+	cases := []struct {
+		name, presentation string
+		addrs              []string
+		want               string
+	}{
+		{"알린 주소", "http://192.168.45.131", ip, "http://192.168.45.131/"},
+		{"경로·https·포트 유지", "HTTPS://192.168.45.131:8443/sws/index.html", ip, "https://192.168.45.131:8443/sws/index.html"},
+		{"다른 IP", "http://192.168.45.99/", ip, "http://192.168.45.131/"},
+		{"외부 사이트", "https://example.com/", ip, "http://192.168.45.131/"},
+		{"호스트 이름", "http://NPI3C5D.local/", ip, "http://192.168.45.131/"},
+		{"http·https 아님", "ftp://192.168.45.131/", ip, "http://192.168.45.131/"},
+		{"스크립트", "javascript:alert(1)", ip, "http://192.168.45.131/"},
+		{"계정 붙은 주소", "http://admin@192.168.45.131/", ip, "http://192.168.45.131/"},
+		{"알린 주소 없음", "", ip, "http://192.168.45.131/"},
+		{"두 번째 주소와 같음", "http://10.0.0.5/", []string{"192.168.45.131", "10.0.0.5"}, "http://10.0.0.5/"},
+		{"IPv6 먼저", "", []string{"fe80::b222:7aff:febb:3c5d", "192.168.45.131"}, "http://192.168.45.131/"},
+		{"IPv6만", "http://[fe80::1]/", []string{"fe80::b222:7aff:febb:3c5d"}, ""},
+		{"주소 모름", "http://192.168.45.131/", nil, ""},
+		{"쓸 수 없는 주소", "", []string{"127.0.0.1", "0.0.0.0", "224.0.0.251", "255.255.255.255", "printer.local"}, ""},
+	}
+	for _, c := range cases {
+		if got := webPageForDevice(c.presentation, c.addrs); got != c.want {
+			t.Errorf("%s: %q, 기대 %q", c.name, got, c.want)
+		}
+	}
+}
+
 // 실제 PC의 목록에 포트가 담긴다.
 func TestListHasPorts(t *testing.T) {
 	list, err := List()
