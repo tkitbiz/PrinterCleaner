@@ -35,6 +35,7 @@ type harness struct {
 	autostart []bool
 	cleaned   []string
 	opened    []string
+	notices   []string
 }
 
 func newHarness(t *testing.T, mutate func(*config.Config)) *harness {
@@ -76,6 +77,12 @@ func newHarness(t *testing.T, mutate func(*config.Config)) *harness {
 			return 0
 		},
 		SettingsIdle: 300 * time.Millisecond,
+		Notify: func(title, message string) error { // 진짜 풍선을 띄우지 않는다
+			h.mu.Lock()
+			h.notices = append(h.notices, title+" | "+message)
+			h.mu.Unlock()
+			return nil
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -436,5 +443,69 @@ func TestStatusLine(t *testing.T) {
 	// 해가 바뀌는 날의 "내일"
 	if got := formatWhen("ko", time.Date(2027, 1, 1, 10, 0, 0, 0, kst), time.Date(2026, 12, 31, 20, 0, 0, 0, kst)); got != "내일 10:00" {
 		t.Errorf("해 넘김: %q", got)
+	}
+}
+
+// ⑥ 시나리오 1·3: 결과마다 실행 기록에 한 줄. 연속 2번 실패하면 알림 한 번, 같은 연속 실패 동안은 다시 알리지 않고,
+// 성공하면 다시 센다.
+func TestHistoryAndFailureAlert(t *testing.T) {
+	h := newHarness(t, func(c *config.Config) { c.General.Language = "ko" })
+	h.check()
+	h.result = printer.StatusFailed
+	for _, hh := range []int{10, 11, 12} {
+		h.set(at(hh, 0))
+		h.check()
+	}
+	if len(h.notices) != 1 || !strings.Contains(h.notices[0], "거실: 2번 연속 인쇄하지 못했습니다") {
+		t.Fatalf("알림: %q", h.notices)
+	}
+	h.result = printer.StatusSent
+	h.set(at(13, 0)) // 그날 3번 실패했으니 오늘은 더 시도하지 않는다
+	h.check()
+	if h.prints() != 3 {
+		t.Fatalf("하루 3번 실패한 뒤에도 시도함: %d번", h.prints())
+	}
+	h.set(time.Date(2026, 12, 2, 10, 0, 0, 0, kst)) // 다음 날 인쇄 시각
+	h.check()
+	h.result = printer.StatusTimedOut
+	h.set(time.Date(2026, 12, 9, 10, 0, 0, 0, kst))
+	h.check()
+	h.set(time.Date(2026, 12, 9, 11, 0, 0, 0, kst))
+	h.check()
+	if len(h.notices) != 2 {
+		t.Errorf("성공 뒤 다시 센 연속 실패에 알리지 않음: %q", h.notices)
+	}
+
+	got, err := h.app.History(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"timedOut", "timedOut", "sent", "failed", "failed", "failed"}
+	if len(got) != len(want) {
+		t.Fatalf("기록 %d줄, 기대 %d줄", len(got), len(want))
+	}
+	for i, e := range got {
+		if e.Result != want[i] || e.Printer != "거실" || e.Trigger != "scheduled" {
+			t.Errorf("기록 %d: %+v", i, e)
+		}
+	}
+	if got[2].Round != 1 || got[0].Round != 2 {
+		t.Errorf("회차: 성공 #%d, 그 뒤 시도 #%d", got[2].Round, got[0].Round)
+	}
+	if last := h.app.LastSent()["p1"]; !last.Equal(time.Date(2026, 12, 2, 10, 0, 0, 0, kst)) {
+		t.Errorf("마지막으로 보낸 때 %v", last)
+	}
+}
+
+// ⑥ 시나리오 1: 기록은 설정한 개수만 남는다. 지금 인쇄는 "manual"로 남는다.
+func TestHistoryKeep(t *testing.T) {
+	h := newHarness(t, func(c *config.Config) { c.History.Keep = 10 })
+	for i := 0; i < 12; i++ {
+		h.app.PrintNow(context.Background())
+		h.app.printing.Wait()
+	}
+	got, _ := h.app.History(0)
+	if len(got) != 10 || got[0].Trigger != "manual" || got[0].Round != 12 {
+		t.Errorf("기록 %d줄, 첫 줄 %+v", len(got), got[0])
 	}
 }

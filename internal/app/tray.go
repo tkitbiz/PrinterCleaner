@@ -118,7 +118,8 @@ var trayTexts = map[string]string{
 	"Add a printer in the settings":            "설정에서 프린터를 추가하세요",
 	"Add a printer installed on this computer": "이 컴퓨터에 설치된 프린터를 추가하세요",
 	"today %s":                                 "오늘 %s",
-	"tomorrow %s":                              "내일 %s",
+	"%s: could not print %d times in a row. Check that the printer is on and has paper.": "%s: %d번 연속 인쇄하지 못했습니다. 프린터가 켜져 있고 용지가 있는지 확인하세요.",
+	"tomorrow %s": "내일 %s",
 }
 
 func tr(lang, en string, args ...any) string {
@@ -132,6 +133,11 @@ func tr(lang, en string, args ...any) string {
 		s = fmt.Sprintf(s, args...)
 	}
 	return s
+}
+
+// alertText는 연속 실패 알림의 제목과 내용이다.
+func alertText(lang, printerName string, n int) (string, string) {
+	return "PrinterCleaner", tr(lang, "%s: could not print %d times in a row. Check that the printer is on and has paper.", printerName, n)
 }
 
 // statusLine은 트레이에 보일 한 줄이다.

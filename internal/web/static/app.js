@@ -77,6 +77,7 @@ function applyLang() {
   renderNotices();
   renderEstimate();
   renderPrints();
+  renderHistory();
 }
 
 // ── 상태 줄·알림 ──
@@ -269,6 +270,7 @@ function printerCard(p) {
   labelAutoPaper(li);
   fillTargets(li);
   updatePrinterUI(li);
+  renderLastSent(li);
   return li;
 }
 
@@ -400,6 +402,7 @@ async function refreshPrints() {
   }
   renderPrints();
   if (Object.values(prints).some((p) => p.state === "printing")) printPoll = setTimeout(refreshPrints, 2000);
+  else loadHistory();
 }
 
 function renderPrints() {
@@ -802,6 +805,60 @@ function bind() {
   setInterval(ping, PING_MS);
 }
 
+// ── 실행 기록 ──
+
+let historyData = { entries: [], lastSent: {} };
+
+async function loadHistory() {
+  try {
+    const r = await fetch("/api/history");
+    if (!r.ok) return;
+    historyData = await r.json();
+  } catch {
+    return;
+  }
+  renderHistory();
+}
+
+function fmtTime(iso) {
+  return new Date(iso).toLocaleString(lang, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function resultText(e) {
+  switch (e.result) {
+    case "sent":
+      return t("Sent");
+    case "timedOut":
+      return t("Cancelled: waited too long in the print queue");
+    case "cancelled":
+      return t("Cancelled");
+  }
+  return e.detail ? t("Failed: %s", [e.detail]) : t("Failed");
+}
+
+function renderHistory() {
+  const rows = historyData.entries.map((e) => {
+    const row = document.createElement("tr");
+    const how = e.trigger === "manual" ? t("Print now") : t("Scheduled");
+    [fmtTime(e.time), e.printer, how, resultText(e)].forEach((text, i) => {
+      const td = document.createElement("td");
+      td.textContent = text;
+      if (i === 3) td.className = "result-" + e.result;
+      row.append(td);
+    });
+    return row;
+  });
+  $("#historyTable tbody").replaceChildren(...rows);
+  $("#historyTable").hidden = rows.length === 0;
+  $("#historyEmpty").hidden = rows.length > 0;
+  for (const li of $$("#printers > li")) renderLastSent(li);
+}
+
+function renderLastSent(li) {
+  const at = historyData.lastSent[li.dataset.id];
+  $("[data-last-sent]", li).textContent = at ? t("Last sent to the printer: %s", [fmtTime(at)]) : t("Not printed yet.");
+}
+
 async function ping() {
   try {
     const r = await fetch("/api/ping");
@@ -815,6 +872,7 @@ async function ping() {
   } catch {
     setOffline();
   }
+  loadHistory(); // 예약 인쇄는 화면 밖에서 일어나므로 신호 때마다 새로 읽는다
 }
 
 async function init() {

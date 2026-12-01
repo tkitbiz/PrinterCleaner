@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tkitbiz/PrinterCleaner/internal/config"
+	"github.com/tkitbiz/PrinterCleaner/internal/history"
 	"github.com/tkitbiz/PrinterCleaner/internal/printer"
 	"github.com/tkitbiz/PrinterCleaner/internal/schedule"
 	"github.com/tkitbiz/PrinterCleaner/internal/web"
@@ -28,6 +29,8 @@ type Options struct {
 	Autostart       Autostart
 	CleanupJobs     func(printerNames []string) int
 	SettingsIdle    time.Duration // 설정 화면 서버가 내려가기까지(기본 web.DefaultIdleTimeout)
+	// Notify는 연속 실패를 알린다(기본: 트레이 풍선).
+	Notify func(title, message string) error
 }
 
 // Autostart는 로그인 때 시작하도록 등록하거나 지운다.
@@ -50,6 +53,7 @@ type App struct {
 	opt    Options
 	store  *config.Store // 설정 화면 서버와 따로 쓰는 Store다. 서로의 저장을 "밖에서 바뀜"으로 보고 다시 읽는다.
 	states *schedule.StateStore
+	log    *history.Log
 
 	mu        sync.Mutex
 	cfg       config.Config
@@ -87,10 +91,14 @@ func New(opt Options) (*App, error) {
 	if opt.CleanupJobs == nil {
 		opt.CleanupJobs = printer.CleanupJobs
 	}
+	if opt.Notify == nil {
+		opt.Notify = ShowNotice
+	}
 	a := &App{
 		opt:     opt,
 		store:   config.NewStore(opt.ConfigDir),
 		states:  schedule.NewStateStore(opt.ConfigDir),
+		log:     history.New(opt.ConfigDir),
 		busy:    map[string]bool{},
 		changed: make(chan struct{}, 1),
 	}
@@ -225,16 +233,21 @@ func (a *App) start(ctx context.Context, cfg config.Config, p config.Printer, ma
 	}
 	a.busy[p.ID] = true
 	a.mu.Unlock()
-	req, err := printer.NewRequest(cfg, p, a.opt.DefaultPaper(), a.opt.Now().Format("2006-01-02"), a.NextRound(p.ID))
+	round := a.NextRound(p.ID)
+	req, err := printer.NewRequest(cfg, p, a.opt.DefaultPaper(), a.opt.Now().Format("2006-01-02"), round)
 	if err != nil {
 		a.release(p.ID)
 		return false
+	}
+	trigger := history.TriggerScheduled
+	if manual {
+		trigger = history.TriggerManual
 	}
 	a.printing.Add(1)
 	go func() {
 		defer a.printing.Done()
 		defer a.release(p.ID)
-		a.record(ctx, p.ID, a.opt.Print(ctx, req))
+		a.record(ctx, p, trigger, round, a.opt.Print(ctx, req))
 	}()
 	a.notify()
 	return true
@@ -248,22 +261,43 @@ func (a *App) release(id string) {
 	a.notify()
 }
 
-// record는 결과를 기록한다. 보냈으면 성공, 보내지 못했거나 시간 초과·누가 지웠으면 실패(1시간 뒤 다시),
-// 프로그램이 끝나서 취소한 것은 적지 않는다.
-func (a *App) record(ctx context.Context, id string, res printer.Result) {
+// record는 결과를 프린터별 기록과 실행 기록에 남긴다. 보냈으면 성공, 보내지 못했거나 시간 초과·누가 지웠으면
+// 실패(1시간 뒤 다시)다. 프로그램이 끝나서 취소한 것은 적지 않는다.
+// 연속 실패가 설정한 횟수에 이르면 한 번 알린다(성공하면 다시 센다).
+func (a *App) record(ctx context.Context, p config.Printer, trigger string, round int, res printer.Result) {
 	if res.Status == printer.StatusCancelled && ctx.Err() != nil {
 		return
 	}
 	now := a.opt.Now()
+	a.mu.Lock()
+	threshold, keep := a.cfg.Notify.FailureThreshold, a.cfg.History.Keep
+	a.mu.Unlock()
+	alert, streak := false, 0
 	a.states.Update(func(s *schedule.State) {
-		ps := s.Printers[id]
+		ps := s.Printers[p.ID]
 		if res.Status == printer.StatusSent {
 			ps.RecordSuccess(now)
 		} else {
 			ps.RecordFailure(now)
+			if ps.NeedsAlert(threshold) {
+				ps.Alerted, alert, streak = true, true, ps.Streak
+			}
 		}
-		s.Printers[id] = ps
+		s.Printers[p.ID] = ps
 	})
+	a.log.Append(history.Entry{Time: now, PrinterID: p.ID, Printer: displayName(p), Trigger: trigger,
+		Result: string(res.Status), Detail: res.Detail, Round: round}, keep)
+	if alert {
+		title, msg := alertText(a.language(), displayName(p), streak)
+		a.opt.Notify(title, msg)
+	}
+}
+
+func displayName(p config.Printer) string {
+	if p.Name != "" {
+		return p.Name
+	}
+	return p.Target
 }
 
 // NextRound는 그 프린터로 찍을 다음 회차다.
@@ -280,9 +314,27 @@ func (a *App) printFromSettings(ctx context.Context, req printer.Request) printe
 	a.busy[id] = true
 	a.mu.Unlock()
 	defer a.release(id)
+	round := a.NextRound(id)
 	res := a.opt.Print(ctx, req)
-	a.record(ctx, id, res)
+	a.record(ctx, req.Printer, history.TriggerManual, round, res)
 	return res
+}
+
+// History는 최근 실행 기록이다(설정 화면).
+func (a *App) History(limit int) ([]history.Entry, error) {
+	entries, _, err := a.log.Read(limit)
+	return entries, err
+}
+
+// LastSent는 프린터별 마지막으로 보낸 때다(설정 화면).
+func (a *App) LastSent() map[string]time.Time {
+	out := map[string]time.Time{}
+	for id, ps := range a.states.Load().Printers {
+		if !ps.LastSuccess.IsZero() {
+			out[id] = ps.LastSuccess
+		}
+	}
+	return out
 }
 
 // reloadIfChanged는 설정 파일이 바뀌었으면(설정 화면의 저장 포함) 다시 읽는다.
@@ -357,6 +409,8 @@ func (a *App) OpenSettings(ctx context.Context) (string, error) {
 			Print:           a.printFromSettings,
 			OpenPreferences: a.opt.OpenPreferences,
 			NextRound:       a.NextRound,
+			History:         a.History,
+			LastSent:        a.LastSent,
 			OnSaved:         func() { a.reloadIfChanged(); a.notify() },
 			PendingLoad:     pending,
 		})

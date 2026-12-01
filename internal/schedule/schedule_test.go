@@ -120,3 +120,27 @@ func TestRecordFailureCountsPerDay(t *testing.T) {
 		t.Errorf("성공하면 실패를 지운다: %+v", st)
 	}
 }
+
+// 시나리오 3: 연속 실패가 기준에 이르면 한 번만 알리고, 성공하면 다시 센다. 날이 바뀌어도 연속 실패는 이어진다.
+func TestAlertOncePerStreak(t *testing.T) {
+	var st PrinterState
+	st.RecordFailure(nov(30, 10, 0))
+	if st.NeedsAlert(2) {
+		t.Fatal("1번 실패에 알림")
+	}
+	st.RecordFailure(at(1, 10, 0)) // 다음 날
+	if !st.NeedsAlert(2) {
+		t.Fatal("날을 넘긴 2번 연속 실패에 알리지 않음")
+	}
+	st.Alerted = true
+	st.RecordFailure(at(1, 11, 0))
+	if st.NeedsAlert(2) {
+		t.Error("같은 연속 실패에 또 알림")
+	}
+	st.RecordSuccess(at(1, 12, 0))
+	st.RecordFailure(at(8, 10, 0))
+	st.RecordFailure(at(8, 11, 0))
+	if !st.NeedsAlert(2) || st.NeedsAlert(3) || st.NeedsAlert(0) {
+		t.Errorf("성공 뒤 다시 센 연속 실패: %+v", st)
+	}
+}

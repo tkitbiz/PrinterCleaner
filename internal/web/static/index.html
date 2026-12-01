@@ -140,6 +140,16 @@
       <input id="historyKeep" type="number" inputmode="numeric" data-path="history.keep" data-int>
       <p class="error" id="err-historyKeep" data-err="history.keep"></p>
     </div>
+    <h3 id="h-recent" data-t>Recent prints</h3>
+    <p id="historyEmpty" class="hint" data-t>No prints yet.</p>
+    <div class="table-wrap">
+      <table id="historyTable" aria-labelledby="h-recent" hidden>
+        <thead>
+          <tr><th scope="col" data-t>When</th><th scope="col" data-t>Printer</th><th scope="col" data-t>How</th><th scope="col" data-t>Result</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
   </section>
 
   <section aria-labelledby="h-general">
@@ -223,6 +233,7 @@
     <p class="hint" data-print-unsupported data-t>Printing with this connection method will come in a later version.</p>
     <p class="hint" data-print-status aria-live="polite"></p>
     <p class="hint" data-tools-status aria-live="polite"></p>
+    <p class="hint" data-last-sent></p>
     <p class="hint" data-t>If the printed chart has thin white lines, or a color is missing or looks wrong, the nozzles are clogged. Run one step of head cleaning from the printer tools, then print the chart again to compare. Cleaning uses a lot of ink.</p>
   </li>
 </template>

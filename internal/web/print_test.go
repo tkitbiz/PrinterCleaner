@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tkitbiz/PrinterCleaner/internal/config"
+	"github.com/tkitbiz/PrinterCleaner/internal/history"
 	"github.com/tkitbiz/PrinterCleaner/internal/printer"
 )
 
@@ -240,5 +241,33 @@ func TestPrintNowUsesRound(t *testing.T) {
 	}
 	if !found {
 		t.Error("색상표에 회차 #7이 없음")
+	}
+}
+
+// ⑥ 시나리오 2: 기록 API는 최근 기록과 프린터별 마지막으로 보낸 때를 준다. 상주 프로그램이 없으면 빈 목록이다.
+func TestHistoryEndpoint(t *testing.T) {
+	when := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	s := newTestServer(t, testDir(t), Options{
+		History: func(limit int) ([]history.Entry, error) {
+			return []history.Entry{{Time: when, PrinterID: "p1", Printer: "거실", Trigger: "scheduled", Result: "sent", Round: 3}}, nil
+		},
+		LastSent: func() map[string]time.Time { return map[string]time.Time{"p1": when} },
+	})
+	c := login(t, s)
+	var got struct {
+		Entries  []history.Entry
+		LastSent map[string]time.Time
+	}
+	if err := json.Unmarshal(c.do("GET", "/api/history", nil, nil).Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Entries) != 1 || got.Entries[0].Round != 3 || !got.LastSent["p1"].Equal(when) {
+		t.Errorf("기록: %+v", got)
+	}
+
+	bare := newTestServer(t, testDir(t), Options{})
+	bc := login(t, bare)
+	if body := bc.do("GET", "/api/history", nil, nil).Body.String(); !strings.Contains(body, `"entries":[]`) || !strings.Contains(body, `"lastSent":{}`) {
+		t.Errorf("상주 프로그램이 없을 때: %s", body)
 	}
 }

@@ -28,6 +28,8 @@ type PrinterState struct {
 	FailDay     string    `json:"failDay,omitempty"`  // Failures를 센 날(지역 날짜)
 	Failures    int       `json:"failures,omitempty"` // FailDay에 실패한 횟수
 	Rounds      int       `json:"rounds,omitempty"`   // 성공한 인쇄 횟수(색상표의 #번호)
+	Streak      int       `json:"streak,omitempty"`   // 마지막 성공 뒤 연속 실패 수(날이 바뀌어도 이어 센다)
+	Alerted     bool      `json:"alerted,omitempty"`  // 이번 연속 실패를 이미 알렸는지
 }
 
 // RecordSuccess는 인쇄가 프린터로 간 것을 적는다. 사용자가 직접 인쇄한 것도 노즐을 쓴 것이라 주기를 새로 센다.
@@ -35,6 +37,7 @@ func (p *PrinterState) RecordSuccess(at time.Time) {
 	p.LastSuccess = at
 	p.Rounds++
 	p.FailDay, p.Failures = "", 0
+	p.Streak, p.Alerted = 0, false
 }
 
 // RecordFailure는 인쇄하지 못한 것을 적는다(대기 시간 초과 포함).
@@ -44,7 +47,14 @@ func (p *PrinterState) RecordFailure(at time.Time) {
 		p.FailDay, p.Failures = day, 0
 	}
 	p.Failures++
+	p.Streak++
 	p.LastFailure = at
+}
+
+// NeedsAlert는 연속 실패가 threshold번에 이르렀는데 아직 알리지 않았는지다. 알린 뒤에는 Alerted를 켠다.
+// 성공하면 다시 센다 — 같은 연속 실패 동안 알림은 한 번뿐이다.
+func (p *PrinterState) NeedsAlert(threshold int) bool {
+	return threshold > 0 && p.Streak >= threshold && !p.Alerted
 }
 
 // Why는 판단의 이유다. 트레이가 다음 인쇄를 설명할 때 쓴다.

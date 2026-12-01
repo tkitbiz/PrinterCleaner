@@ -26,6 +26,7 @@ import (
 	"github.com/chromedp/chromedp/kb"
 
 	"github.com/tkitbiz/PrinterCleaner/internal/config"
+	"github.com/tkitbiz/PrinterCleaner/internal/history"
 	"github.com/tkitbiz/PrinterCleaner/internal/printer"
 )
 
@@ -689,4 +690,44 @@ func TestBrowserPrinterTools(t *testing.T) {
 		t.Error("보는 법 내용이 한국어가 아님")
 	}
 	p.shot("printer-tools")
+}
+
+// ⑥ 시나리오 2: 기록 구역은 최근 기록을 새것부터 보이고, 프린터 카드는 마지막으로 보낸 때를 보인다. 기록이 없으면 안내한다.
+func TestBrowserHistory(t *testing.T) {
+	empty := openPage(t, testDir(t), "ko-KR")
+	if !empty.truth(`!document.querySelector("#historyEmpty").hidden && document.querySelector("#historyTable").hidden`) {
+		t.Error("기록이 없는데 표가 보이거나 안내가 없음")
+	}
+
+	sent := time.Date(2026, 12, 1, 10, 0, 0, 0, time.Local)
+	failed := time.Date(2026, 12, 8, 10, 0, 0, 0, time.Local)
+	dir := testDir(t)
+	store := config.NewStore(dir)
+	cfg, _, _ := store.Load()
+	p := config.NewPrinter()
+	p.ID, p.Name, p.Route, p.Target = "p1", "거실", config.RouteSpooler, "거실 프린터"
+	cfg.Printers = []config.Printer{p}
+	store.Save(cfg)
+	pg := openPageWith(t, dir, "ko-KR", Options{
+		History: func(limit int) ([]history.Entry, error) {
+			return []history.Entry{
+				{Time: failed, PrinterID: "p1", Printer: "거실", Trigger: "scheduled", Result: "timedOut"},
+				{Time: sent, PrinterID: "p1", Printer: "거실", Trigger: "manual", Result: "sent", Round: 1},
+			}, nil
+		},
+		LastSent: func() map[string]time.Time { return map[string]time.Time{"p1": sent} },
+	})
+	pg.waitJS(`document.querySelectorAll("#historyTable tbody tr").length === 2`)
+	first := pg.str(`document.querySelector("#historyTable tbody tr").textContent`)
+	second := pg.str(`document.querySelectorAll("#historyTable tbody tr")[1].textContent`)
+	if !strings.Contains(first, "예약") || !strings.Contains(first, "너무 오래") || !strings.Contains(second, "지금 인쇄") || !strings.Contains(second, "보냄") {
+		t.Errorf("기록 줄: %q / %q", first, second)
+	}
+	if !pg.truth(`document.querySelector("#historyTable tbody tr td:last-child").className === "result-timedOut"`) {
+		t.Error("실패 줄 표시가 없음")
+	}
+	if s := pg.str(`document.querySelector("#printers li [data-last-sent]").textContent`); !strings.Contains(s, "마지막으로 프린터에 보낸 때") {
+		t.Errorf("마지막으로 보낸 때: %q", s)
+	}
+	pg.shot("history")
 }

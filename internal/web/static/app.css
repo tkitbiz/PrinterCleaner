@@ -105,4 +105,10 @@ dialog::backdrop { background: rgb(0 0 0 / 0.35); }
 .guide ul { margin: 0.5rem 0; padding-left: 1.25rem; }
 .guide li { margin: 0.25rem 0; }
 
+h3 { font-size: 1.05rem; margin: 1.25rem 0 0.5rem; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+th, td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+td.result-failed, td.result-timedOut { color: var(--error); }
+
 [hidden] { display: none !important; }

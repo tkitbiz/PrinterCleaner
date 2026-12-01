@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/tkitbiz/PrinterCleaner/internal/config"
+	"github.com/tkitbiz/PrinterCleaner/internal/history"
 	"github.com/tkitbiz/PrinterCleaner/internal/printer"
 )
 
@@ -46,6 +47,10 @@ type Options struct {
 	OpenPreferences func(name string) error
 	// NextRound는 그 프린터로 찍을 색상표의 회차(#번호)다. 없으면 회차를 찍지 않는다.
 	NextRound func(printerID string) int
+	// History는 최근 실행 기록이다(새것부터). 없으면 기록 구역이 비어 보인다.
+	History func(limit int) ([]history.Entry, error)
+	// LastSent는 프린터 ID별 마지막으로 보낸 때다.
+	LastSent func() map[string]time.Time
 	// OnSaved는 설정을 저장한 뒤 불린다(상주 프로그램이 바로 다시 읽게).
 	OnSaved func()
 	// PendingLoad는 서버를 띄우기 전에 다른 쪽(상주 프로그램)이 읽으면서 생긴 일이다.
@@ -219,6 +224,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/print", s.handlePrint)
 	mux.HandleFunc("GET /api/prints", s.handlePrints)
 	mux.HandleFunc("POST /api/printers/{id}/preferences", s.handlePreferences)
+	mux.HandleFunc("GET /api/history", s.handleHistory)
 	return s.guard(mux)
 }
 

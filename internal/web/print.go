@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/tkitbiz/PrinterCleaner/internal/config"
+	"github.com/tkitbiz/PrinterCleaner/internal/history"
 	"github.com/tkitbiz/PrinterCleaner/internal/printer"
 )
 
@@ -128,4 +129,22 @@ func (s *Server) handlePreferences(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusNotFound, map[string]string{"status": "notSaved"})
+}
+
+// historyLimit은 화면에 보일 최근 기록 수다.
+const historyLimit = 30
+
+// handleHistory는 최근 실행 기록(새것부터)과 프린터별 마지막으로 보낸 때다.
+func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
+	entries := []history.Entry{}
+	if s.opt.History != nil {
+		if got, err := s.opt.History(historyLimit); err == nil && got != nil {
+			entries = got
+		}
+	}
+	last := map[string]time.Time{}
+	if s.opt.LastSent != nil {
+		last = s.opt.LastSent()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"entries": entries, "lastSent": last})
 }
