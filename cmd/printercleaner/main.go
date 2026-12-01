@@ -69,7 +69,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		// 다시 실행하면 떠 있는 프로그램이 설정 화면을 연다. 막 뜨는 중이면 통로가 생길 때까지 잠깐 기다린다.
 		for i := 0; i < 10; i++ {
-			if err = app.AskRunning(*dir); err == nil {
+			var url string
+			if url, err = app.AskRunning(*dir, *noBrowser); err == nil {
+				if url != "" {
+					fmt.Fprintln(stdout, url)
+				}
 				return 0
 			}
 			time.Sleep(300 * time.Millisecond)
@@ -100,7 +104,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "cannot open the browser; open the address above yourself:", err)
 		}
 	}
-	stopIPC, err := app.ServeIPC(*dir, openSettings)
+	stopIPC, err := app.ServeIPC(*dir, openSettings, func() (string, error) { return a.SettingsURL(ctx) })
 	if err != nil {
 		fmt.Fprintln(stderr, "cannot start:", err)
 		return 1

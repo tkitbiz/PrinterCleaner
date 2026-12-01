@@ -393,6 +393,20 @@ func (a *App) SetAutoPrint(on bool) error {
 
 // OpenSettings는 설정 화면을 연다. 서버가 없으면 띄우고, 있으면 새 일회용 주소로 다시 연다. 연 주소를 돌려준다.
 func (a *App) OpenSettings(ctx context.Context) (string, error) {
+	url, err := a.SettingsURL(ctx)
+	if err != nil {
+		return "", err
+	}
+	if a.opt.OpenBrowser != nil {
+		if err := a.opt.OpenBrowser(url); err != nil {
+			return url, err
+		}
+	}
+	return url, nil
+}
+
+// SettingsURL은 브라우저를 열지 않고 설정 화면의 새 일회용 주소만 만든다. 서버가 없으면 띄운다.
+func (a *App) SettingsURL(ctx context.Context) (string, error) {
 	a.mu.Lock()
 	srv := a.server
 	pending := a.loadRes
@@ -432,11 +446,6 @@ func (a *App) OpenSettings(ctx context.Context) (string, error) {
 			debug.FreeOSMemory() // 화면을 닫으면 쓰던 메모리를 OS에 돌려준다
 		}()
 		url = s.URL()
-	}
-	if a.opt.OpenBrowser != nil {
-		if err := a.opt.OpenBrowser(url); err != nil {
-			return url, err
-		}
 	}
 	return url, nil
 }

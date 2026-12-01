@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -26,8 +27,9 @@ type instanceInfo struct {
 	PID   int    `json:"pid"`
 }
 
-// ServeIPC는 통로를 연다. open은 부탁을 받을 때마다 불린다. stop은 통로를 닫고 instance.json을 지운다.
-func ServeIPC(dir string, open func()) (stop func(), err error) {
+// ServeIPC는 통로를 연다. open은 설정 화면을 열어 달라는 부탁마다 불린다. settingsURL은 브라우저 없이
+// 주소만 달라는 부탁(`printercleaner settings -no-browser`)에 답한다. stop은 통로를 닫고 instance.json을 지운다.
+func ServeIPC(dir string, open func(), settingsURL func() (string, error)) (stop func(), err error) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
@@ -42,6 +44,16 @@ func ServeIPC(dir string, open func()) (stop func(), err error) {
 	mux.HandleFunc("POST /open-settings", func(w http.ResponseWriter, r *http.Request) {
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-PrinterCleaner-Token")), []byte(token)) != 1 {
 			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		if r.URL.Query().Get("noBrowser") == "1" {
+			u, err := settingsURL()
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			io.WriteString(w, u)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -79,25 +91,34 @@ func readInstance(dir string) (instanceInfo, error) {
 	return info, err
 }
 
-// AskRunning은 떠 있는 프로그램에 설정 화면을 열어 달라고 한다. 떠 있지 않으면 오류다.
-func AskRunning(dir string) error {
+// AskRunning은 떠 있는 프로그램에 설정 화면을 열어 달라고 한다. noBrowser면 브라우저를 열지 않고 주소만 받아 돌려준다.
+// 떠 있지 않으면 오류다.
+func AskRunning(dir string, noBrowser bool) (string, error) {
 	info, err := readInstance(dir)
 	if err != nil {
-		return err
+		return "", err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, fmt.Sprintf("http://127.0.0.1:%d/open-settings", info.Port), nil)
+	u := fmt.Sprintf("http://127.0.0.1:%d/open-settings", info.Port)
+	if noBrowser {
+		u += "?noBrowser=1"
+	}
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, u, nil)
 	req.Header.Set("X-PrinterCleaner-Token", info.Token)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return err
+		return "", err
 	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusNoContent {
-		return errors.New(resp.Status)
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusNoContent:
+		return "", nil
+	case http.StatusOK:
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return string(body), err
 	}
-	return nil
+	return "", errors.New(resp.Status)
 }
 
 // pingInstance는 그 통로가 살아 있는지다(잘못된 토큰으로 두드려 403이 오면 산 것이다).

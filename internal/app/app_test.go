@@ -303,6 +303,9 @@ func TestSettingsFromResident(t *testing.T) {
 		t.Fatal(err)
 	}
 	u2, _ := h.app.OpenSettings(ctx)
+	if u3, err := h.app.SettingsURL(ctx); err != nil || u3 == u2 || len(h.opened) != 2 {
+		t.Errorf("브라우저 없이 주소만: %q %v, 연 주소 %d개", u3, err, len(h.opened))
+	}
 	p1, _ := url.Parse(u1)
 	p2, _ := url.Parse(u2)
 	if u1 == u2 || p1.Host != p2.Host || len(h.opened) != 2 {
@@ -372,11 +375,19 @@ func send(t *testing.T, c *http.Client, method, u, body string) {
 func TestIPC(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "프린터 설정")
 	opened := make(chan struct{}, 1)
-	stop, err := ServeIPC(dir, func() { opened <- struct{}{} })
+	stop, err := ServeIPC(dir, func() { opened <- struct{}{} }, func() (string, error) { return "http://127.0.0.1:1/?token=x", nil })
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := AskRunning(dir); err != nil {
+	if u, err := AskRunning(dir, true); err != nil || u != "http://127.0.0.1:1/?token=x" {
+		t.Fatalf("주소만 받기: %q %v", u, err)
+	}
+	select {
+	case <-opened:
+		t.Fatal("주소만 달라고 했는데 화면을 엶")
+	case <-time.After(200 * time.Millisecond):
+	}
+	if _, err := AskRunning(dir, false); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -389,7 +400,7 @@ func TestIPC(t *testing.T) {
 		t.Error("살아 있는 통로를 못 알아봄")
 	}
 	stop()
-	if err := AskRunning(dir); err == nil {
+	if _, err := AskRunning(dir, false); err == nil {
 		t.Error("끝난 뒤에도 부탁이 됨")
 	}
 }
