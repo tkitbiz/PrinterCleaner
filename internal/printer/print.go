@@ -113,7 +113,8 @@ func queueDetail(status uint32) string {
 	return QueueWaiting
 }
 
-// jobDone은 작업이 끝났는지(프린터가 받아 갔는지)다. "인쇄한 문서 보관"이 켜져 있으면 끝난 작업이 대기열에 남는다.
+// jobDone은 작업이 끝났는지(프린터가 받아 갔는지)다. 끝난 작업이 대기열에 "완료·보관됨"으로 한동안 남기도 한다
+// ("인쇄한 문서 보관"을 꺼 둔 WSD 프린터에서도 그랬다). 그래서 대기열에서 빠지기를 기다리지 않고 상태 비트로 판단한다.
 func jobDone(status uint32) bool { return status&(jobPrinted|jobComplete) != 0 }
 
 // jobGoingAway는 누군가 작업을 지우는 중인지다.
