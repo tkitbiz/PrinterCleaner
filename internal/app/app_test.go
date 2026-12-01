@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -375,7 +377,8 @@ func send(t *testing.T, c *http.Client, method, u, body string) {
 func TestIPC(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "프린터 설정")
 	opened := make(chan struct{}, 1)
-	stop, err := ServeIPC(dir, func() { opened <- struct{}{} }, func() (string, error) { return "http://127.0.0.1:1/?token=x", nil })
+	stop, err := ServeIPC(dir, func() { opened <- struct{}{} }, func() (string, error) { return "http://127.0.0.1:1/?token=x", nil },
+		func() { t.Error("끝내기를 부탁하지 않았는데 끝냄") })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -402,6 +405,56 @@ func TestIPC(t *testing.T) {
 	stop()
 	if _, err := AskRunning(dir, false); err == nil {
 		t.Error("끝난 뒤에도 부탁이 됨")
+	}
+}
+
+// 업데이트·제거가 떠 있는 프로그램을 끝낸다: 끝내기를 부탁하고 끝날 때까지 기다린다. 토큰이 틀리면 거절한다.
+func TestQuitRunning(t *testing.T) {
+	if !runtimeHasMutex {
+		t.Skip("이 OS의 Lock은 두 번째 실행을 막지 않음")
+	}
+	dir := filepath.Join(t.TempDir(), "프린터 설정")
+	if err := QuitRunning(dir, time.Second); err != nil {
+		t.Fatalf("떠 있지 않을 때: %v", err)
+	}
+
+	release, _, err := Lock(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quits := make(chan struct{}, 2)
+	var stop func()
+	stop, err = ServeIPC(dir, func() {}, func() (string, error) { return "", nil }, func() {
+		quits <- struct{}{}
+		stop()
+		release() // 프로그램이 끝나면 Windows가 뮤텍스를 푸는 것과 같다
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, _ := readInstance(dir)
+	req, _ := http.NewRequest(http.MethodPost, fmt.Sprintf("http://127.0.0.1:%d/quit", info.Port), nil)
+	req.Header.Set("X-PrinterCleaner-Token", "틀린 토큰")
+	if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("틀린 토큰: %v %v", resp, err)
+	}
+	if err := QuitRunning(dir, 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if len(quits) != 1 {
+		t.Errorf("끝내기 부탁 %d번", len(quits))
+	}
+
+	// 끝내기를 받고도 끝나지 않으면 정해진 시간 뒤 ErrStillRunning이다.
+	release2, _, _ := Lock(dir)
+	defer release2()
+	stop2, err := ServeIPC(dir, func() {}, func() (string, error) { return "", nil }, func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop2()
+	if err := QuitRunning(dir, 500*time.Millisecond); !errors.Is(err, ErrStillRunning) {
+		t.Errorf("끝나지 않을 때: %v", err)
 	}
 }
 

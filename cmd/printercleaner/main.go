@@ -10,8 +10,10 @@ import (
 	"os/signal"
 	"time"
 
+	printercleaner "github.com/tkitbiz/PrinterCleaner"
 	"github.com/tkitbiz/PrinterCleaner/internal/app"
 	"github.com/tkitbiz/PrinterCleaner/internal/config"
+	"github.com/tkitbiz/PrinterCleaner/internal/install"
 	"github.com/tkitbiz/PrinterCleaner/internal/version"
 )
 
@@ -20,6 +22,8 @@ const usage = `Usage:
       Run in the background with an icon in the notification area and print on schedule.
   printercleaner settings [-no-browser] [-config-dir DIR]
       Open the settings page (starts PrinterCleaner if it is not running).
+  printercleaner uninstall
+      Remove PrinterCleaner from this PC (Windows). Settings and print history are kept.
 `
 
 func main() {
@@ -27,6 +31,22 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 1 && args[0] == "uninstall" {
+		o, err := installOptions()
+		if err != nil {
+			fmt.Fprintln(stderr, "cannot uninstall:", err)
+			return 1
+		}
+		return install.Uninstall(o)
+	}
+	// 그냥 실행(더블클릭)하면 설치를 다룬다. 설치된 실행 파일이나 옵션을 붙인 실행은 아래로 간다.
+	if len(args) == 0 {
+		if o, err := installOptions(); err == nil {
+			if handled, code := install.Startup(o, args); handled {
+				return code
+			}
+		}
+	}
 	settings := len(args) > 0 && args[0] == "settings"
 	if settings {
 		args = args[1:]
@@ -104,7 +124,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "cannot open the browser; open the address above yourself:", err)
 		}
 	}
-	stopIPC, err := app.ServeIPC(*dir, openSettings, func() (string, error) { return a.SettingsURL(ctx) })
+	stopIPC, err := app.ServeIPC(*dir, openSettings, func() (string, error) { return a.SettingsURL(ctx) }, cancel)
 	if err != nil {
 		fmt.Fprintln(stderr, "cannot start:", err)
 		return 1
@@ -124,4 +144,32 @@ func run(args []string, stdout, stderr io.Writer) int {
 	cancel()
 	<-done
 	return 0
+}
+
+// installOptions는 실제 설치 자리와 창으로 설치·제거를 준비한다.
+func installOptions() (install.Options, error) {
+	layout, err := install.DefaultLayout()
+	if err != nil {
+		return install.Options{}, err
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return install.Options{}, err
+	}
+	dir, err := config.DefaultDir()
+	if err != nil {
+		return install.Options{}, err
+	}
+	return install.Options{
+		Layout:      layout,
+		Self:        self,
+		Version:     version.Version,
+		Lang:        app.OSLanguage(),
+		ConfigDir:   dir,
+		Legal:       printercleaner.Legal,
+		UI:          install.MessageBox{},
+		QuitRunning: func() error { return app.QuitRunning(dir, 10*time.Second) },
+		Launch:      install.Launch,
+		RemoveLater: install.RemoveLater,
+	}, nil
 }

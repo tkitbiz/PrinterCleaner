@@ -130,6 +130,9 @@ func onReady(ctx context.Context, cancel context.CancelFunc, a *App) {
 	}()
 }
 
+// OSLanguage는 OS 화면 언어다("ko" 또는 "en"). 설치·제거 창이 쓴다(그때는 설정을 읽지 않는다).
+func OSLanguage() string { return osLanguage() }
+
 // language는 화면 언어다. 설정이 auto면 OS 언어를 따른다.
 func (a *App) language() string {
 	a.mu.Lock()
