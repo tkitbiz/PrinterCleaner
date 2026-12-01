@@ -27,12 +27,14 @@ PrinterCleaner는 가끔 쓰는 잉크젯 프린터를 건강하게 지켜 줍�
 
 ## 설치 (Windows)
 
-1. [Releases](https://github.com/tkitbiz/PrinterCleaner/releases)에서 `PrinterCleaner-<버전>-windows-amd64.zip`을 받습니다. ARM PC라면 `arm64`를 받습니다.
-2. 계속 둘 폴더에 압축을 풉니다. 예: `%LOCALAPPDATA%\Programs\PrinterCleaner`
-3. `printercleaner.exe`를 실행합니다. 아직 코드 서명을 하지 않아 "Windows의 PC 보호" 창이 뜰 수 있습니다. **추가 정보**를 누른 뒤 **실행**을 누르세요.
+1. [Releases](https://github.com/tkitbiz/PrinterCleaner/releases)에서 `PrinterCleaner-<버전>-windows-amd64.exe`를 받습니다. ARM PC라면 `arm64`를 받습니다.
+2. 받은 파일을 실행합니다. 아직 코드 서명을 하지 않아 "Windows의 PC 보호" 창이 뜰 수 있습니다. **추가 정보**를 누른 뒤 **실행**을 누르세요.
+3. "PrinterCleaner를 이 PC에 설치할까요?"에서 **예**를 누릅니다. 관리자 권한은 필요 없습니다. `%LOCALAPPDATA%\Programs\PrinterCleaner`에 설치되고 시작 메뉴에 생깁니다. 받은 파일은 지워도 됩니다.
 4. 브라우저에 설정 화면이 열립니다. **프린터 추가**를 눌러 프린터를 고르고 화면을 닫으면 끝입니다.
 
 따로 설치할 것은 없습니다. 로그인할 때마다 다시 시작합니다(설정에서 끌 수 있습니다).
+
+**업데이트:** 새 버전을 받아 실행하고 **예**를 누르면 설치된 것을 바꿉니다. 설정과 기록은 그대로입니다. 업데이트를 알아서 확인하지는 않습니다.
 
 ## 쓰는 법
 
@@ -51,7 +53,7 @@ PrinterCleaner는 가끔 쓰는 잉크젯 프린터를 건강하게 지켜 줍�
 
 설정과 기록은 `%APPDATA%\PrinterCleaner`에 있습니다.
 
-**지우는 법:** 설정에서 "로그인할 때 시작"을 끄고, 아이콘 메뉴에서 **끝내기**를 누른 뒤 프로그램 폴더와 `%APPDATA%\PrinterCleaner`를 지웁니다.
+**지우는 법:** Windows 설정 > 앱 > 설치된 앱에서 PrinterCleaner의 **제거**를 누릅니다. 설정과 기록은 다시 설치할 때 이어 쓰도록 `%APPDATA%\PrinterCleaner`에 남으니, 필요 없으면 그 폴더를 지우세요.
 
 ## 한계
 
@@ -77,7 +79,7 @@ PrinterCleaner는 가끔 쓰는 잉크젯 프린터를 건강하게 지켜 줍�
 go build -trimpath -ldflags "-H=windowsgui" -o printercleaner.exe ./cmd/printercleaner
 ```
 
-`packaging/build-windows.sh`(Git Bash에서 실행)는 릴리스용 zip 파일을 `dist/`에 만듭니다.
+`packaging/build-windows.sh`(Git Bash에서 실행)는 릴리스 파일(아키텍처마다 `.exe` 하나)을 `dist/`에 만듭니다.
 
 ## 개발
 

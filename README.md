@@ -27,12 +27,14 @@ Home inkjet printers often sit unused for weeks. Ink dries in the nozzles, and w
 
 ## Install (Windows)
 
-1. Download `PrinterCleaner-<version>-windows-amd64.zip` from [Releases](https://github.com/tkitbiz/PrinterCleaner/releases). Use `arm64` on ARM PCs.
-2. Unzip it to a folder you keep, for example `%LOCALAPPDATA%\Programs\PrinterCleaner`.
-3. Run `printercleaner.exe`. Windows may show "Windows protected your PC" because the program isn't code-signed yet: choose **More info**, then **Run anyway**.
+1. Download `PrinterCleaner-<version>-windows-amd64.exe` from [Releases](https://github.com/tkitbiz/PrinterCleaner/releases). Use `arm64` on ARM PCs.
+2. Run the downloaded file. Windows may show "Windows protected your PC" because the program isn't code-signed yet: choose **More info**, then **Run anyway**.
+3. When asked "Install PrinterCleaner on this PC?", choose **Yes**. No administrator rights are needed. PrinterCleaner is installed in `%LOCALAPPDATA%\Programs\PrinterCleaner` and added to the Start menu. You can delete the downloaded file afterwards.
 4. The settings page opens in your browser. Click **Add printer**, pick your printer and close the page. That's it.
 
 Nothing else needs to be installed. PrinterCleaner starts again when you sign in (you can turn this off in the settings).
+
+**To update:** download the new version and run it, then choose **Yes** to replace the installed one. Your settings and history are kept. PrinterCleaner doesn't check for updates by itself.
 
 ## Using it
 
@@ -51,7 +53,7 @@ Nothing else needs to be installed. PrinterCleaner starts again when you sign in
 
 Your settings and history are in `%APPDATA%\PrinterCleaner`.
 
-**To uninstall:** turn off "Start when I sign in" in the settings, choose **Quit** from the icon, then delete the program folder and `%APPDATA%\PrinterCleaner`.
+**To uninstall:** in Windows Settings > Apps > Installed apps, choose **Uninstall** for PrinterCleaner. Your settings and history stay in `%APPDATA%\PrinterCleaner` so a reinstall can use them; delete that folder if you don't need them.
 
 ## Limitations
 
@@ -77,7 +79,7 @@ You need [Go](https://go.dev/dl/) 1.27 or later. No C compiler is needed.
 go build -trimpath -ldflags "-H=windowsgui" -o printercleaner.exe ./cmd/printercleaner
 ```
 
-`packaging/build-windows.sh` (run it in Git Bash) builds the release zips into `dist/`.
+`packaging/build-windows.sh` (run it in Git Bash) builds the release files (one `.exe` per architecture) into `dist/`.
 
 ## Development
 
