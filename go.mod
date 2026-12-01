@@ -14,3 +14,5 @@ require (
 	github.com/go-json-experiment/json v0.0.0-20260213210345-44df1a37e875 // indirect
 	github.com/godbus/dbus/v5 v5.1.0 // indirect
 )
+
+replace fyne.io/systray => ./third_party/fyne-systray

@@ -26,7 +26,10 @@ const (
 	niifWarning = 0x2
 )
 
-// notifyIconData는 NOTIFYICONDATAW다(트레이 라이브러리와 같은 모양).
+// notifyIconData는 NOTIFYICONDATAW다. uTimeout과 uVersion은 C에서 한 자리를 나눠 쓰는 union이라 한 칸이다.
+// 트레이 라이브러리처럼 두 칸으로 두면 크기가 984바이트(정상 976)가 되고, Windows는 모르는 크기를 옛 형식으로 보아
+// 알림 칸(NIF_INFO)을 조용히 무시한다 — 호출은 성공을 돌려주는데 알림이 뜨지 않았다.
+// 아이콘을 처음 등록할 때의 크기가 중요해서 라이브러리 쪽도 고친 복사본을 쓴다(third_party/fyne-systray).
 type notifyIconData struct {
 	Size                       uint32
 	Wnd                        windows.Handle
@@ -35,7 +38,7 @@ type notifyIconData struct {
 	Tip                        [128]uint16
 	State, StateMask           uint32
 	Info                       [256]uint16
-	Timeout, Version           uint32
+	TimeoutOrVersion           uint32
 	InfoTitle                  [64]uint16
 	InfoFlags                  uint32
 	GuidItem                   windows.GUID
